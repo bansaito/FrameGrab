@@ -1316,8 +1316,8 @@ class CaptureService : Service() {
             }
             // ปุ่ม "เปลี่ยนแอป" แสดงเฉพาะตอนอยู่ใน TikTok / IG / FB (แอปอื่น = ซ่อน ใช้ 🔄 ในแจ้งเตือนเอง)
             val fgNow = fg ?: if (!capturedAppVisible && AppWatch.hasPermission(svc)) AppWatch.foreground(svc) else null
-            //  แสดงเฉพาะใน TikTok/IG/FB (ต้องรู้ว่าเปิดแอปอะไร = สิทธิ์ "การเข้าถึงข้อมูลการใช้งาน") — หน้าจอหลัก/แอปอื่นไม่แสดง
-            val sw = !parked && !ownUiHidden && !capturedAppVisible && !recording && fgNow != null && fgNow in AppWatch.VIDEO_APPS
+            //  แสดงเฉพาะใน TikTok/IG (ต้องรู้ว่าเปิดแอปอะไร = สิทธิ์ "การเข้าถึงข้อมูลการใช้งาน") — หน้าจอหลัก/แอปอื่นไม่แสดง
+            val sw = !parked && !ownUiHidden && !capturedAppVisible && !recording && fgNow != null && fgNow in AppWatch.VIDEO_APPS && !fgNow.startsWith("com.facebook.")  // เฉพาะ TikTok / IG (Facebook ไม่แสดง)
             val hide = parked || (reason != null && !sw)
             if (reason != hideReason) { hideReason = reason; updateNotification() }
             if (sw != switchMode) {
