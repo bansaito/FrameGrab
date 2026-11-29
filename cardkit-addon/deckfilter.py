@@ -117,7 +117,7 @@ _JS = r"""
       + '.ck-h{position:absolute;left:2px;top:0;bottom:0;width:20px;display:flex;align-items:center;justify-content:center;opacity:0;'
       + 'cursor:pointer;user-select:none;transition:opacity .12s;font-weight:bold}'
       + 'tr.deck:hover .ck-h{opacity:.6}.ck-h:hover{opacity:1!important}'
-      + '.ck-eye{font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;font-weight:normal}';
+      + '';
     document.head.appendChild(st);
   }
   function dim(tr, on){
@@ -169,7 +169,10 @@ _JS = r"""
       }
       var h = document.createElement('span'); h.className = 'ck-h';
       if (below || above) {
-        h.textContent = '\u{1F441}\uFE0F'; h.classList.add('ck-eye');
+        // ลูกตาแบบเส้น สีตามตัวอักษร (ไม่ใช่อีโมจิสี)
+        h.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+          + 'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block">'
+          + '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
         h.title = all ? (i < first ? 'เลิกซ่อนแถวนี้และด้านบน' : 'เลิกซ่อนแถวนี้และด้านล่าง') : 'แสดง deck ที่ซ่อนไว้';
         h.onclick = function(e){
           e.preventDefault(); e.stopPropagation();
