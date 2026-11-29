@@ -116,8 +116,20 @@ _JS = r"""
     st.textContent = '.ck-hcell{position:relative;padding-left:24px!important}'
       + '.ck-h{position:absolute;left:2px;top:0;bottom:0;width:20px;display:flex;align-items:center;justify-content:center;opacity:0;'
       + 'cursor:pointer;user-select:none;transition:opacity .12s;font-weight:bold}'
-      + 'tr.deck:hover .ck-h{opacity:.6}.ck-h:hover{opacity:1!important}';
+      + 'tr.deck:hover .ck-h{opacity:.6}.ck-h:hover{opacity:1!important}'
+      + '.ck-eye{font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;font-weight:normal}';
     document.head.appendChild(st);
+  }
+  function dim(tr, on){
+    // จางทุกอย่างในแถว ยกเว้นปุ่ม − / 👁
+    Array.prototype.forEach.call(tr.cells, function(td){
+      Array.prototype.forEach.call(td.childNodes, function(n){
+        if (n.nodeType === 3 && n.data.trim()) {          // ข้อความเปล่า ๆ → ห่อด้วย span ก่อน
+          var sp = document.createElement('span'); sp.textContent = n.data; td.replaceChild(sp, n); n = sp;
+        }
+        if (n.nodeType === 1 && !n.classList.contains('ck-h')) n.style.opacity = on ? '.4' : '';
+      });
+    });
   }
   function run(){
     var rows = Array.prototype.slice.call(document.querySelectorAll('tr.deck'));
@@ -145,7 +157,7 @@ _JS = r"""
       var below = hiddenRun(1), above = hiddenRun(-1);
       if (all) {                                         // โหมดแสดงทั้งหมด: แถวที่เคยซ่อนเอง = 👁 (เลิกซ่อน)
         below = null; above = null;
-        tr.style.opacity = isMan[i] ? '.4' : '';         // แถวที่ซ่อนอยู่ = จาง
+        dim(tr, isMan[i]);                                 // แถวที่ซ่อนอยู่ = จาง (ลูกตายังชัด)
         if (isMan[i]) {
           // เลิกซ่อนเฉพาะแถวนี้ "ออกไป" (ใต้กลุ่มท่อง = แถวนี้ลงไป · เหนือกลุ่มท่อง = แถวนี้ขึ้นไป)
           var run = [], k = i, dir = i < first ? -1 : 1;
@@ -153,11 +165,11 @@ _JS = r"""
           below = run;
         }
       } else {
-        tr.style.opacity = '';
+        dim(tr, false);
       }
       var h = document.createElement('span'); h.className = 'ck-h';
       if (below || above) {
-        h.textContent = '👁';
+        h.textContent = '\u{1F441}\uFE0F'; h.classList.add('ck-eye');
         h.title = all ? (i < first ? 'เลิกซ่อนแถวนี้และด้านบน' : 'เลิกซ่อนแถวนี้และด้านล่าง') : 'แสดง deck ที่ซ่อนไว้';
         h.onclick = function(e){
           e.preventDefault(); e.stopPropagation();
