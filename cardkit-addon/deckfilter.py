@@ -143,13 +143,22 @@ _JS = r"""
         return anyMan ? out : null;
       }
       var below = hiddenRun(1), above = hiddenRun(-1);
-      if (all) {                                         // โหมดแสดงทั้งหมด: แถวที่เคยซ่อนเอง = + (เลิกซ่อน)
+      if (all) {                                         // โหมดแสดงทั้งหมด: แถวที่เคยซ่อนเอง = 👁 (เลิกซ่อน)
         below = null; above = null;
-        if (isMan[i]) { var run = [], k = i; while (k > 0 && isMan[k - 1]) k--; for (; k < rows.length && isMan[k]; k++) run.push(ids[k]); below = run; }
+        tr.style.opacity = isMan[i] ? '.4' : '';         // แถวที่ซ่อนอยู่ = จาง
+        if (isMan[i]) {
+          // เลิกซ่อนเฉพาะแถวนี้ "ออกไป" (ใต้กลุ่มท่อง = แถวนี้ลงไป · เหนือกลุ่มท่อง = แถวนี้ขึ้นไป)
+          var run = [], k = i, dir = i < first ? -1 : 1;
+          for (; k >= 0 && k < rows.length && isMan[k]; k += dir) run.push(ids[k]);
+          below = run;
+        }
+      } else {
+        tr.style.opacity = '';
       }
       var h = document.createElement('span'); h.className = 'ck-h';
       if (below || above) {
-        h.textContent = '+'; h.title = 'แสดง deck ที่ซ่อนไว้';
+        h.textContent = '👁';
+        h.title = all ? (i < first ? 'เลิกซ่อนแถวนี้และด้านบน' : 'เลิกซ่อนแถวนี้และด้านล่าง') : 'แสดง deck ที่ซ่อนไว้';
         h.onclick = function(e){
           e.preventDefault(); e.stopPropagation();
           pycmd('ck_dbunhide:' + (below || []).concat(above || []).join(','));
