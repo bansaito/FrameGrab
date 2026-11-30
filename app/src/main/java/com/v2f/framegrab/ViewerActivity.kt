@@ -144,9 +144,20 @@ class ViewerActivity : Activity() {
         row.addView(iconBtn("📤") { shareAll() })
         row.addView(iconBtn("↗") { openWith() })
         // แตะ = บันทึกภาพนี้, กดค้าง = บันทึกทั้งหมด
-        row.addView(iconBtn("💾") { saveCurrent() }.apply {
+        // ตัวเลขบนปุ่ม = จำนวนภาพที่ยังบันทึกไม่เสร็จ
+        val saveBtn = iconBtn("💾") { saveCurrent() }.apply {
             setOnLongClickListener { saveAll(); true }
-        })
+        }
+        saveCount = TextView(this).apply {
+            textSize = 10f; setTextColor(Color.WHITE); gravity = Gravity.CENTER; paint.isFakeBoldText = true
+            minWidth = dp(16f); setPadding(dp(4f), 0, dp(4f), 0); includeFontPadding = false
+            background = GradientDrawable().apply { setColor(0xFF4285F4.toInt()); cornerRadius = dp(8f).toFloat() }
+            visibility = View.GONE
+        }
+        val saveWrap = FrameLayout(this)
+        saveWrap.addView(saveBtn)
+        saveWrap.addView(saveCount, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(16f), Gravity.TOP or Gravity.END))
+        row.addView(saveWrap)
         // แตะ = ลบภาพนี้, กดค้าง = ล้างทั้งหมด
         row.addView(iconBtn("🗑") { deleteCurrent() }.apply {
             setOnLongClickListener {
@@ -381,6 +392,7 @@ class ViewerActivity : Activity() {
     private lateinit var flash: View
     private lateinit var badge: TextView
     private var savedSet: MutableSet<String> = mutableSetOf()
+    private val pendingSet = HashSet<String>()
     private var dupAskName: String? = null
     private var dupAskAt = 0L
 
@@ -389,8 +401,12 @@ class ViewerActivity : Activity() {
     private fun updateSavedUi() {
         if (frames.isEmpty()) return
         val saved = isSavedNow(idx)
+        val busy = !saved && frames.getOrNull(idx)?.file?.name in pendingSet
         count.text = "${idx + 1} / ${frames.size}" + if (saved) "  · 💾" else ""
-        badge.visibility = if (saved) View.VISIBLE else View.GONE
+        // กำลังบันทึก = ป้ายฟ้า, บันทึกแล้ว = ป้ายเขียว
+        badge.text = if (busy) "กำลังบันทึก…" else "✓ บันทึกแล้ว"
+        (badge.background as? GradientDrawable)?.setColor(if (busy) 0xE64285F4.toInt() else 0xE616A34A.toInt())
+        badge.visibility = if (saved || busy) View.VISIBLE else View.GONE
     }
 
     /** ok = บันทึกสำเร็จ (สั่นครั้งเดียว), ไม่ ok = ซ้ำ/พลาด (สั่นสองครั้ง) */
@@ -418,6 +434,7 @@ class ViewerActivity : Activity() {
         if (frames.isEmpty()) return
         val f = frames[idx]
         val n = idx + 1
+        if (f.file.name in pendingSet) { buzz(false); notice("ภาพที่ $n กำลังบันทึกอยู่"); return }
         // บันทึกไปแล้ว: เตือนก่อน กดอีกครั้งภายใน 3 วิ ถึงจะบันทึกซ้ำจริง
         if (isSavedNow(idx)) {
             val now = android.os.SystemClock.uptimeMillis()
@@ -429,12 +446,19 @@ class ViewerActivity : Activity() {
             }
         }
         dupAskName = null
+        qBegin(1, "ภาพที่ $n")
+        saveOne(f)
+    }
+
+    private fun saveOne(f: FrameStore.Frame) {
+        pendingSet.add(f.file.name); updateSavedUi()
         exec.execute {
             val ok = FrameStore.saveOneToGallery(this, f)
             main.post {
                 if (ok) savedSet.add(f.file.name)
+                pendingSet.remove(f.file.name)
                 buzz(ok)
-                notice(if (ok) "💾 บันทึกภาพที่ $n แล้ว" else "บันทึกไม่สำเร็จ")
+                qStep(f, ok)
                 if (frames.getOrNull(idx)?.file == f.file) { updateSavedUi(); if (ok) animateSaved() }
             }
         }
@@ -443,16 +467,103 @@ class ViewerActivity : Activity() {
     private fun saveAll() {
         if (frames.isEmpty()) return
         val list = frames
-        notice("กำลังบันทึก ${list.size} ภาพ…")
+        qBegin(list.size, "")
+        for (fr in list) pendingSet.add(fr.file.name)
+        updateSavedUi()
         exec.execute {
-            val n = FrameStore.saveAllToGallery(this, list)
+            val n = FrameStore.saveAllToGallery(this, list) { fr, ok ->
+                main.post {
+                    pendingSet.remove(fr.file.name)
+                    if (ok) savedSet.add(fr.file.name)
+                    qStep(fr, ok)
+                    if (frames.getOrNull(idx)?.file == fr.file) updateSavedUi()
+                }
+            }
             main.post {
                 savedSet = FrameStore.savedNames(this, video)
                 updateSavedUi()
                 buzz(n > 0)
-                notice("บันทึก $n ภาพลงแกลเลอรีแล้ว (โฟลเดอร์ Pictures/FrameGrab)", long = true)
             }
         }
+    }
+
+    // ---------- คิวบันทึก: รวมเป็นป้ายเดียว "กำลังบันทึก 3/5" + ตัวเลขบนปุ่มบันทึก ----------
+    private lateinit var saveCount: TextView
+    private var qTotal = 0
+    private var qDone = 0
+    private var qLabel = ""
+    private val qFailed = ArrayList<FrameStore.Frame>()
+    private var qView: LinearLayout? = null
+    private var qText: TextView? = null
+    private var qBar: android.widget.ProgressBar? = null
+    private val hideQ = Runnable {
+        qView?.animate()?.alpha(0f)?.setDuration(250)?.withEndAction { qView?.visibility = View.GONE }?.start()
+    }
+
+    private fun qBegin(n: Int, label: String) {
+        if (qDone >= qTotal) { qTotal = 0; qDone = 0; qFailed.clear(); qLabel = label } else qLabel = ""
+        qTotal += n
+        qRender()
+    }
+
+    private fun qStep(f: FrameStore.Frame, ok: Boolean) {
+        qDone = (qDone + 1).coerceAtMost(qTotal)
+        if (!ok) qFailed.add(f)
+        qRender()
+    }
+
+    /** แตะป้ายตอนมีภาพที่บันทึกไม่ผ่าน = ลองใหม่เฉพาะภาพนั้น */
+    private fun qRetry() {
+        if (qDone < qTotal || qFailed.isEmpty()) return
+        val list = ArrayList(qFailed)
+        qBegin(list.size, "")
+        for (f in list) saveOne(f)
+    }
+
+    private fun buildQ(): LinearLayout {
+        val root = window.decorView as ViewGroup
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16f), dp(10f), dp(16f), dp(12f))
+            background = GradientDrawable().apply { setColor(0xF0202124.toInt()); cornerRadius = dp(14f).toFloat() }
+            elevation = dp(6f).toFloat()
+            setOnClickListener { qRetry() }
+        }
+        val t = TextView(this).apply { setTextColor(Color.WHITE); textSize = 14f }
+        val bar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { isIndeterminate = false }
+        box.addView(t)
+        box.addView(bar, LinearLayout.LayoutParams(dp(220f), dp(4f)).apply { topMargin = dp(8f) })
+        root.addView(box, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(120f) })
+        qView = box; qText = t; qBar = bar
+        return box
+    }
+
+    private fun qRender() {
+        val pend = qTotal - qDone
+        saveCount.text = pend.toString()
+        saveCount.visibility = if (pend > 0) View.VISIBLE else View.GONE
+        val v = qView ?: buildQ()
+        noticeView?.alpha = 0f
+        val fail = qFailed.size
+        val one = qTotal == 1 && qLabel.isNotEmpty()
+        qText?.text = when {
+            pend > 0 -> if (one) "กำลังบันทึก$qLabel" else "กำลังบันทึก $qDone/$qTotal"
+            fail == 0 -> if (one) "บันทึก${qLabel}แล้ว" else "บันทึกแล้ว $qTotal ภาพ"
+            fail == qTotal -> "บันทึกไม่สำเร็จ · แตะเพื่อลองใหม่"
+            else -> "บันทึกแล้ว ${qTotal - fail} · ไม่ผ่าน $fail · แตะเพื่อลองใหม่"
+        }
+        val color = when { pend > 0 -> 0xFF4285F4.toInt(); fail > 0 -> 0xFFEA4335.toInt(); else -> 0xFF34A853.toInt() }
+        qBar?.apply {
+            max = qTotal.coerceAtLeast(1); progress = if (pend > 0 && qTotal == 1) 0 else qDone
+            isIndeterminate = pend > 0 && qTotal == 1
+            progressTintList = android.content.res.ColorStateList.valueOf(color)
+            indeterminateTintList = android.content.res.ColorStateList.valueOf(color)
+        }
+        v.visibility = View.VISIBLE
+        v.animate().cancel(); v.alpha = 1f; v.bringToFront()
+        main.removeCallbacks(hideQ)
+        if (pend == 0) main.postDelayed(hideQ, if (fail > 0) 6000L else 1800L)
     }
 
     /** เปิดภาพนี้ด้วยแอปอื่น เช่น Chrome, แกลเลอรี, Google Lens */

@@ -193,7 +193,7 @@ object FrameStore {
     }
 
     /** บันทึกเฟรมทั้งหมดลง Pictures/FrameGrab/<วันเวลา> คืนจำนวนที่บันทึกได้ */
-    fun saveAllToGallery(c: Context, frames: List<Frame>): Int {
+    fun saveAllToGallery(c: Context, frames: List<Frame>, onEach: ((Frame, Boolean) -> Unit)? = null): Int {
         val folder = "Pictures/FrameGrab"
         var ok = 0
         val done = ArrayList<File>()
@@ -204,7 +204,8 @@ object FrameStore {
                 put(MediaStore.Images.Media.RELATIVE_PATH, folder)
                 put(MediaStore.Images.Media.IS_PENDING, 1)
             }
-            val uri = c.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: continue
+            val uri = c.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            if (uri == null) { onEach?.invoke(fr, false); continue }
             try {
                 c.contentResolver.openOutputStream(uri)?.use { out ->
                     fr.file.inputStream().use { it.copyTo(out) }
@@ -214,8 +215,10 @@ object FrameStore {
                 c.contentResolver.update(uri, values, null, null)
                 ok++
                 done.add(fr.file)
+                onEach?.invoke(fr, true)
             } catch (e: Exception) {
                 c.contentResolver.delete(uri, null, null)
+                onEach?.invoke(fr, false)
             }
         }
         if (done.isNotEmpty()) markSaved(c, done)
