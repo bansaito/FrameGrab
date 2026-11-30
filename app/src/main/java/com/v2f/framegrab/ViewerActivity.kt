@@ -97,13 +97,14 @@ class ViewerActivity : Activity() {
         flash = View(this).apply { setBackgroundColor(Color.WHITE); alpha = 0f; isClickable = false }
         root.addView(flash, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         // ป้าย ✓ ภาพนี้บันทึกแล้ว (มุมขวาบน ใต้แถบปุ่ม)
+        // วงกลมเล็ก: เขียวมีเครื่องหมายถูก = บันทึกแล้ว, ฟ้า = กำลังบันทึก
         badge = TextView(this).apply {
-            text = "✓ บันทึกแล้ว"; setTextColor(Color.WHITE); textSize = 13f; paint.isFakeBoldText = true
-            setPadding(dp(12f), dp(6f), dp(12f), dp(6f))
-            background = GradientDrawable().apply { setColor(0xE616A34A.toInt()); cornerRadius = dp(16f).toFloat() }
+            text = "✓"; setTextColor(Color.WHITE); textSize = 15f; paint.isFakeBoldText = true
+            gravity = Gravity.CENTER; includeFontPadding = false
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFF34A853.toInt()) }
             elevation = dp(4f).toFloat(); visibility = View.GONE
         }
-        root.addView(badge, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+        root.addView(badge, FrameLayout.LayoutParams(dp(28f), dp(28f),
             Gravity.TOP or Gravity.END).apply { topMargin = dp(110f); marginEnd = dp(12f) })
 
         // ---------- ปุ่มซ้าย/ขวา (แบบในส่วนเสริม) ----------
@@ -154,8 +155,21 @@ class ViewerActivity : Activity() {
             background = GradientDrawable().apply { setColor(0xFF4285F4.toInt()); cornerRadius = dp(8f).toFloat() }
             visibility = View.GONE
         }
+        saveIcon = saveBtn
+        // สถานะบนปุ่ม: หมุนฟ้า = กำลังบันทึก, วงกลมเขียว ✓ = เสร็จ (1 วิ), แดง ! = ไม่ผ่าน
+        saveSpin = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleSmall).apply {
+            isIndeterminate = true; visibility = View.GONE
+            indeterminateTintList = android.content.res.ColorStateList.valueOf(0xFF4285F4.toInt())
+        }
+        saveDone = TextView(this).apply {
+            setTextColor(Color.WHITE); textSize = 15f; paint.isFakeBoldText = true; gravity = Gravity.CENTER; includeFontPadding = false
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFF34A853.toInt()) }
+            visibility = View.GONE
+        }
         val saveWrap = FrameLayout(this)
         saveWrap.addView(saveBtn)
+        saveWrap.addView(saveSpin, FrameLayout.LayoutParams(dp(28f), dp(28f), Gravity.CENTER))
+        saveWrap.addView(saveDone, FrameLayout.LayoutParams(dp(28f), dp(28f), Gravity.CENTER))
         saveWrap.addView(saveCount, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(16f), Gravity.TOP or Gravity.END))
         row.addView(saveWrap)
         // แตะ = ลบภาพนี้, กดค้าง = ล้างทั้งหมด
@@ -402,10 +416,9 @@ class ViewerActivity : Activity() {
         if (frames.isEmpty()) return
         val saved = isSavedNow(idx)
         val busy = !saved && frames.getOrNull(idx)?.file?.name in pendingSet
-        count.text = "${idx + 1} / ${frames.size}" + if (saved) "  · 💾" else ""
-        // กำลังบันทึก = ป้ายฟ้า, บันทึกแล้ว = ป้ายเขียว
-        badge.text = if (busy) "กำลังบันทึก…" else "✓ บันทึกแล้ว"
-        (badge.background as? GradientDrawable)?.setColor(if (busy) 0xE64285F4.toInt() else 0xE616A34A.toInt())
+        count.text = "${idx + 1} / ${frames.size}"
+        badge.text = if (busy) "…" else "✓"
+        (badge.background as? GradientDrawable)?.setColor(if (busy) 0xFF4285F4.toInt() else 0xFF34A853.toInt())
         badge.visibility = if (saved || busy) View.VISIBLE else View.GONE
     }
 
@@ -487,175 +500,45 @@ class ViewerActivity : Activity() {
         }
     }
 
-    // ---------- กล่องสถานะการบันทึก (หน้าตาเดียวกับส่วนเสริม) ----------
-    // หลายภาพ = กล่องเดียว "กำลังบันทึก 3/5" + แถบรวม + ลูกศรดูรายภาพ, ไม่ผ่าน = ค้างไว้ + ปุ่ม "ลองใหม่"
+    // ---------- สถานะการบันทึกบนปุ่ม (ไม่มีกล่อง ไม่บังภาพ) ----------
+    // กำลังบันทึก = ปุ่มหมุนฟ้า + ตัวเลขจำนวนที่ค้าง, เสร็จ = วงกลมเขียว ✓ 1 วิ, ไม่ผ่าน = แดง ! + ป้ายสั้น ๆ
     private lateinit var saveCount: TextView
-    private class QItem(val f: FrameStore.Frame, val label: String) { var state = 0 } // 0 กำลังบันทึก, 1 เสร็จ, 2 ไม่ผ่าน
-    private val qItems = ArrayList<QItem>()
-    private var qOpen = false
-    private var qView: LinearLayout? = null
-    private var qDot: TextView? = null
-    private var qText: TextView? = null
-    private var qMsg: TextView? = null
-    private var qRetryBtn: TextView? = null
-    private var qChev: TextView? = null
-    private var qList: LinearLayout? = null
-    private var qScroll: android.widget.ScrollView? = null
-    private var qBar: android.widget.ProgressBar? = null
-    private val hideQ = Runnable {
-        qView?.animate()?.alpha(0f)?.translationY(dp(8f).toFloat())?.setDuration(300)?.withEndAction {
-            qView?.visibility = View.GONE
-            if (qItems.none { it.state == 0 }) { qItems.clear(); qOpen = false }
-        }?.start()
-    }
-
-    private fun labelOf(f: FrameStore.Frame): String {
-        val i = frames.indexOfFirst { it.file == f.file }
-        return if (i >= 0) "ภาพที่ ${i + 1}" else f.file.name
-    }
+    private lateinit var saveIcon: TextView
+    private lateinit var saveSpin: android.widget.ProgressBar
+    private lateinit var saveDone: TextView
+    private var qBusy = 0
+    private var qFail = 0
+    private val restoreBtn = Runnable { saveDone.visibility = View.GONE; saveIcon.alpha = 1f }
 
     private fun qBegin(list: List<FrameStore.Frame>) {
-        if (qItems.none { it.state == 0 } && (qView?.visibility != View.VISIBLE || qView?.alpha == 0f)) { qItems.clear(); qOpen = false }
-        for (f in list) qItems.add(QItem(f, labelOf(f)))
+        if (qBusy == 0) qFail = 0
+        qBusy += list.size
         qRender()
     }
 
     private fun qStep(f: FrameStore.Frame, ok: Boolean) {
-        qItems.firstOrNull { it.state == 0 && it.f.file == f.file }?.state = if (ok) 1 else 2
+        qBusy = (qBusy - 1).coerceAtLeast(0)
+        if (!ok) qFail++
         qRender()
-    }
-
-    /** ลองใหม่เฉพาะภาพที่ไม่ผ่าน */
-    private fun qRetry() {
-        val bad = qItems.filter { it.state == 2 }
-        if (bad.isEmpty() || qItems.any { it.state == 0 }) return
-        qItems.removeAll(bad.toSet())
-        for (it in bad) { qItems.add(QItem(it.f, it.label)); saveOne(it.f) }
-        qRender()
-    }
-
-    private fun buildQ(): LinearLayout {
-        val root = window.decorView as ViewGroup
-        fun pill(t: String) = TextView(this).apply {
-            text = t; setTextColor(Color.WHITE); textSize = 14f; gravity = Gravity.CENTER
-            setPadding(dp(6f), dp(2f), dp(6f), dp(2f))
-        }
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16f), dp(14f), dp(12f), dp(14f))
-            background = GradientDrawable().apply { setColor(0xFF202124.toInt()); cornerRadius = dp(12f).toFloat() }
-            elevation = dp(8f).toFloat()
-            setOnClickListener { if (qItems.size > 1) { qOpen = !qOpen; qRender() } }
-        }
-        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val dot = TextView(this).apply {
-            setTextColor(Color.WHITE); textSize = 10f; gravity = Gravity.CENTER; includeFontPadding = false; paint.isFakeBoldText = true
-        }
-        val title = TextView(this).apply { setTextColor(Color.WHITE); textSize = 14f; paint.isFakeBoldText = true; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
-        val retry = TextView(this).apply {
-            text = "ลองใหม่"; setTextColor(Color.WHITE); textSize = 12f
-            setPadding(dp(10f), dp(4f), dp(10f), dp(4f))
-            background = GradientDrawable().apply { setColor(0x2EFFFFFF); cornerRadius = dp(12f).toFloat() }
-            setOnClickListener { qRetry() }
-        }
-        val chev = pill("⌃").apply { setOnClickListener { qOpen = !qOpen; qRender() } }
-        val close = pill("✕").apply {
-            setOnClickListener { main.removeCallbacks(hideQ); qView?.visibility = View.GONE; if (qItems.none { it.state == 0 }) { qItems.clear(); qOpen = false } }
-        }
-        head.addView(dot, LinearLayout.LayoutParams(dp(10f), dp(10f)).apply { marginEnd = dp(10f) })
-        head.addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        head.addView(retry, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(6f) })
-        head.addView(chev)
-        head.addView(close)
-        val msg = TextView(this).apply { setTextColor(0xFFBDC1C6.toInt()); textSize = 13f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE }
-        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val scroll = android.widget.ScrollView(this).apply { addView(list); isVerticalScrollBarEnabled = false }
-        val bar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { isIndeterminate = false }
-        box.addView(head)
-        box.addView(msg, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6f); marginStart = dp(20f) })
-        box.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6f) })
-        box.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(4f)).apply { topMargin = dp(10f); marginEnd = dp(4f) })
-        val w = minOf(dp(340f), resources.displayMetrics.widthPixels - dp(32f))
-        root.addView(box, FrameLayout.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply {
-            marginEnd = dp(16f); bottomMargin = dp(28f)
-        })
-        qView = box; qDot = dot; qText = title; qMsg = msg; qRetryBtn = retry; qChev = chev; qList = list; qScroll = scroll; qBar = bar
-        return box
     }
 
     private fun qRender() {
-        val n = qItems.size
-        val busy = qItems.filter { it.state == 0 }
-        val bad = qItems.count { it.state == 2 }
-        saveCount.text = busy.size.toString()
-        saveCount.visibility = if (busy.isNotEmpty()) View.VISIBLE else View.GONE
-        if (n == 0) return
-        val v = qView ?: buildQ()
-        noticeView?.alpha = 0f
-        val done = n - busy.size
-        val one = if (n == 1) qItems[0] else null
-        val st = when { busy.isNotEmpty() -> 0; bad > 0 -> 2; else -> 1 }
-        qText?.text = when {
-            one != null -> when (st) { 0 -> "กำลังบันทึกลงแกลเลอรี"; 1 -> "บันทึกสำเร็จ"; else -> "บันทึกไม่สำเร็จ" }
-            st == 0 -> "กำลังบันทึกลงแกลเลอรี $done/$n"
-            st == 1 -> "บันทึกแล้ว $n ภาพ"
-            bad == n -> "บันทึกไม่สำเร็จ $n ภาพ"
-            else -> "บันทึกแล้ว ${n - bad} · ไม่ผ่าน $bad"
+        main.removeCallbacks(restoreBtn)
+        saveCount.text = qBusy.toString()
+        saveCount.visibility = if (qBusy > 1) View.VISIBLE else View.GONE
+        if (qBusy > 0) {
+            saveSpin.visibility = View.VISIBLE; saveDone.visibility = View.GONE; saveIcon.alpha = 0.3f
+            return
         }
-        qMsg?.text = when {
-            one != null -> one.label
-            st == 0 -> busy.last().label
-            qOpen -> ""
-            else -> "แตะเพื่อดูรายภาพ"
-        }
-        qMsg?.visibility = if (qMsg?.text.isNullOrEmpty()) View.GONE else View.VISIBLE
-        qRetryBtn?.visibility = if (st == 2) View.VISIBLE else View.GONE
-        qChev?.visibility = if (n > 1) View.VISIBLE else View.GONE
-        qChev?.rotation = if (qOpen) 180f else 0f
-        // รายภาพ
-        val list = qList!!
-        list.removeAllViews()
-        val showList = n > 1 && qOpen
-        qScroll?.visibility = if (showList) View.VISIBLE else View.GONE
-        if (showList) {
-            for (it in qItems.takeLast(40)) {
-                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(20f), dp(3f), dp(4f), dp(3f)) }
-                row.addView(TextView(this).apply { text = it.label; setTextColor(0xFFBDC1C6.toInt()); textSize = 12f },
-                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                row.addView(TextView(this).apply {
-                    textSize = 12f
-                    when (it.state) {
-                        0 -> { text = "กำลังบันทึก"; setTextColor(0xFF8AB4F8.toInt()) }
-                        1 -> { text = "เสร็จ"; setTextColor(0xFF81C995.toInt()) }
-                        else -> { text = "ไม่ผ่าน"; setTextColor(0xFFF28B82.toInt()) }
-                    }
-                })
-                list.addView(row)
-            }
-            val lp = qScroll!!.layoutParams
-            lp.height = if (qItems.size > 6) dp(150f) else ViewGroup.LayoutParams.WRAP_CONTENT
-            qScroll!!.layoutParams = lp
-        }
-        // จุดสถานะ: ฟ้า = กำลังทำ, เขียวมีเครื่องหมายถูก = เสร็จ, แดง = ไม่ผ่าน
-        val color = when (st) { 0 -> 0xFF4285F4.toInt(); 1 -> 0xFF34A853.toInt(); else -> 0xFFEA4335.toInt() }
-        qDot?.apply {
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
-            text = if (st == 1) "✓" else ""
-            val sz = if (st == 1) dp(16f) else dp(10f)
-            layoutParams = (layoutParams as LinearLayout.LayoutParams).apply { width = sz; height = sz }
-        }
-        qBar?.apply {
-            val indet = st == 0 && n == 1
-            isIndeterminate = indet
-            max = n; progress = if (st == 0) done else n
-            progressTintList = android.content.res.ColorStateList.valueOf(color)
-            indeterminateTintList = android.content.res.ColorStateList.valueOf(color)
-            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0x26FFFFFF)
-        }
-        v.visibility = View.VISIBLE
-        v.animate().cancel(); v.alpha = 1f; v.translationY = 0f; v.bringToFront()
-        main.removeCallbacks(hideQ)
-        if (st != 0) main.postDelayed(hideQ, when { st == 2 -> 10000L; qOpen -> 6000L; else -> 2600L })
+        saveSpin.visibility = View.GONE
+        saveIcon.alpha = 0f
+        saveDone.visibility = View.VISIBLE
+        (saveDone.background as? GradientDrawable)?.setColor(if (qFail > 0) 0xFFEA4335.toInt() else 0xFF34A853.toInt())
+        saveDone.text = if (qFail > 0) "!" else "✓"
+        saveDone.scaleX = 0.6f; saveDone.scaleY = 0.6f
+        saveDone.animate().scaleX(1f).scaleY(1f).setDuration(200).start()
+        if (qFail > 0) notice("บันทึกไม่สำเร็จ $qFail ภาพ · กดบันทึกอีกครั้ง", long = true)
+        main.postDelayed(restoreBtn, if (qFail > 0) 2000L else 1000L)
     }
 
     /** เปิดภาพนี้ด้วยแอปอื่น เช่น Chrome, แกลเลอรี, Google Lens */
