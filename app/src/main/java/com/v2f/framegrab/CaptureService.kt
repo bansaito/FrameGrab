@@ -1480,6 +1480,7 @@ class CaptureService : Service() {
                 wakeGuide(stay = true)
                 closeMenu()
                 g.bounds.set(0f, 0f, screenW.toFloat(), screenH.toFloat())
+                loadEdges()
                 // กรอบแบบสัดส่วน: ลากแล้วยังคงสัดส่วนเดิม
                 g.lockRatio = ratioOf(Prefs.cropPreset(this))
                 g.beginDrag(handleModes[i], e.rawX, e.rawY)
@@ -1511,6 +1512,30 @@ class CaptureService : Service() {
                 g.invalidate()
                 updateNotification()
             }
+        }
+    }
+
+    // ---------- เส้นขอบภาพจริงบนจอ ไว้ดูดกรอบตอนลาก ----------
+    private fun loadEdges() {
+        val g = guide ?: return
+        g.edgesX = null; g.edgesY = null
+        val start = g.rect?.let { android.graphics.RectF(it) }
+        if (screenW <= 0 || screenH <= 0) return
+        work.post {
+            val bmp = grabBitmap() ?: return@post
+            try {
+                val sx = bmp.width / screenW.toFloat(); val sy = bmp.height / screenH.toFloat()
+                // เส้นกรอบ + พื้นหรี่ของเราเองติดมาในภาพ → ไม่นับเส้นที่ตรงกับกรอบตอนเริ่มลาก
+                val tol = (4 * resources.displayMetrics.density * sx).roundToInt() + 2
+                val exY = start?.let { listOf((it.top * sy).roundToInt(), (it.bottom * sy).roundToInt()) } ?: emptyList()
+                val exX = start?.let { listOf((it.left * sx).roundToInt(), (it.right * sx).roundToInt()) } ?: emptyList()
+                val ys = Cropper.lineEdges(bmp, true, exY, tol)
+                val xs = Cropper.lineEdges(bmp, false, exX, tol)
+                main.post {
+                    g.edgesY = FloatArray(ys.size) { ys[it] / sy }
+                    g.edgesX = FloatArray(xs.size) { xs[it] / sx }
+                }
+            } catch (e: Exception) { /* ไม่มีเส้นให้ดูด = ลากอิสระ */ } finally { bmp.recycle() }
         }
     }
 
@@ -1639,6 +1664,7 @@ class CaptureService : Service() {
         g.lockRatio = ratioOf(preset)
         g.label = "ลากเพื่อปรับ"
         guideEditing = true; wakeGuide(stay = true)
+        loadEdges()
         g.editing = true
         g.visibility = View.VISIBLE
         syncHandles()

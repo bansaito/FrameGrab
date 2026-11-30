@@ -28,6 +28,9 @@ class GuideView(ctx: Context) : View(ctx) {
     var lockRatio: Float? = null
     /** ขอบเขตที่กรอบขยับได้ (พิกัดจอ) */
     val bounds = RectF()
+    /** เส้นขอบภาพจริงบนจอ (พิกัดจอ) ที่ใช้ดูดกรอบเข้าหาตอนลาก — ตั้งจากภาพหน้าจอตอนเริ่มลาก */
+    var edgesX: FloatArray? = null
+    var edgesY: FloatArray? = null
 
     private val d = ctx.resources.displayMetrics.density
     private val dim = Paint().apply { color = 0x40000000 }
@@ -143,9 +146,9 @@ class GuideView(ctx: Context) : View(ctx) {
         val cur = snapped
         // ดูดเบา ๆ: เข้าใกล้ ≤3% ดูด, ลากเกิน 5% หลุด (9:16 / 3:4 ได้สิทธิ์ก่อนถ้าใกล้พอ ๆ กัน)
         fun primary(t: Float) = abs(t - 9 / 16f) < 0.001f || abs(t - 3 / 4f) < 0.001f
-        // 9:16 / 3:4 ดูดแรงกว่า: เข้าใกล้ ≤7% ดูด, ลากเกิน 9% หลุด (อื่น ๆ 3% / 5%)
-        val target = if (cur != null && abs(r - cur) / cur < (if (primary(cur)) 0.09f else 0.05f)) cur
-            else SNAPS.filter { abs(r - it) / it < (if (primary(it)) 0.07f else 0.03f) }
+        // ดูดเบา ๆ ไม่ให้กรอบค้าง: 9:16 / 3:4 เข้าใกล้ ≤2.5% ดูด, ลากเกิน 3.5% หลุด (อื่น ๆ 1.5% / 2.5%)
+        val target = if (cur != null && abs(r - cur) / cur < (if (primary(cur)) 0.035f else 0.025f)) cur
+            else SNAPS.filter { abs(r - it) / it < (if (primary(it)) 0.025f else 0.015f) }
                 .minByOrNull { abs(r - it) / it * (if (primary(it)) 0.5f else 1f) }
         snapped = target
         if (target == null) return n
@@ -167,6 +170,44 @@ class GuideView(ctx: Context) : View(ctx) {
             return n
         }
         return out
+    }
+
+    // ---------- ดูดเข้าหาขอบภาพจริง (สำคัญกว่าสัดส่วนมาตรฐาน) ----------
+    private fun near(v: Float, arr: FloatArray?): Float? {
+        if (arr == null) return null
+        var best: Float? = null; var bd = 12f * d
+        for (e in arr) { val dd = abs(e - v); if (dd < bd) { bd = dd; best = e } }
+        return best
+    }
+    /** ปรับขอบที่กำลังลากให้ทับเส้นขอบภาพที่อยู่ใกล้ (≤12dp) — คืน null ถ้าไม่มีเส้นใกล้ */
+    private fun magnet(n: RectF): RectF? {
+        val out = RectF(n)
+        var hit = false
+        val minS = 60 * d
+        if (mode == 16) {
+            val dy = listOfNotNull(near(n.top, edgesY)?.minus(n.top), near(n.bottom, edgesY)?.minus(n.bottom)).minByOrNull { abs(it) }
+            val dx = listOfNotNull(near(n.left, edgesX)?.minus(n.left), near(n.right, edgesX)?.minus(n.right)).minByOrNull { abs(it) }
+            if (dy != null) { out.offset(0f, dy); hit = true }
+            if (dx != null) { out.offset(dx, 0f); hit = true }
+        } else if (lockRatio == null) {
+            if (mode and 1 != 0) near(n.left, edgesX)?.let { if (n.right - it >= minS) { out.left = it; hit = true } }
+            if (mode and 4 != 0) near(n.right, edgesX)?.let { if (it - n.left >= minS) { out.right = it; hit = true } }
+            if (mode and 2 != 0) near(n.top, edgesY)?.let { if (n.bottom - it >= minS) { out.top = it; hit = true } }
+            if (mode and 8 != 0) near(n.bottom, edgesY)?.let { if (it - n.top >= minS) { out.bottom = it; hit = true } }
+        } else if ((mode and 10 != 0) && (mode and 5 == 0)) { // ล็อกสัดส่วน + ลากขอบบน/ล่าง
+            val lock = lockRatio!!
+            val e = if (mode and 2 != 0) near(n.top, edgesY) else near(n.bottom, edgesY)
+            if (e != null) {
+                val hh = if (mode and 2 != 0) n.bottom - e else e - n.top
+                if (hh >= minS) {
+                    val ww = hh * lock
+                    out.left = n.centerX() - ww / 2; out.right = out.left + ww
+                    if (mode and 2 != 0) out.top = e else out.bottom = e
+                    hit = true
+                }
+            }
+        }
+        return if (hit && inBounds(out)) out else null
     }
 
     fun beginDrag(m: Int, x: Float, y: Float) {
@@ -228,8 +269,9 @@ class GuideView(ctx: Context) : View(ctx) {
                     n.right <= bounds.right + 0.5f && n.bottom <= bounds.bottom + 0.5f &&
                     n.width() >= minS - 0.5f && n.height() >= minS - 0.5f
                 ) {
-                    raw = n
-                    rect = snap(n)
+                    raw = n   // ตามนิ้วจริง → ลากต่อแล้วหลุดจากเส้นได้ทันที ไม่ค้าง
+                    val m = magnet(n)
+                    rect = if (m != null) { snapped = null; m } else snap(n)
                     invalidate()
                 }
         }

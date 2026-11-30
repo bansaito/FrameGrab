@@ -388,6 +388,48 @@ object Cropper {
     }
 
     /**
+     * เส้นขอบตรงยาวเกือบทั้งจอ (ขอบรูปในสตอรี่ที่วางบนพื้นเบลอ / ขอบวิดีโอ / ขอบแถบ UI)
+     * ใช้ดูดกรอบเข้าหาตอนลากด้วยมือ — horizontal = เส้นแนวนอน (คืนค่า y) ไม่งั้นแนวตั้ง (คืนค่า x) ในพิกัดภาพ
+     * exclude = ตำแหน่งเส้นกรอบ/พื้นหรี่ของแอปเราเองที่ติดมาในภาพ (ตัดทิ้งในระยะ exTol)
+     * ทดสอบกับภาพหน้าจอสตอรี่ IG จริง: เจอขอบบน/ล่างของรูปครบ (สัดส่วนคอลัมน์ที่เปลี่ยนสี 0.55–0.68)
+     */
+    fun lineEdges(src: Bitmap, horizontal: Boolean, exclude: List<Int> = emptyList(), exTol: Int = 0): IntArray {
+        val f = 2
+        val b = Bitmap.createScaledBitmap(src, (src.width / f).coerceAtLeast(8), (src.height / f).coerceAtLeast(8), true)
+        val w = b.width; val h = b.height
+        val px = IntArray(w * h)
+        b.getPixels(px, 0, w, 0, 0, w, h)
+        if (b !== src) b.recycle()
+        fun l(x: Int, y: Int) = lum(px[y * w + x])
+        val n = 96
+        val len = if (horizontal) h else w
+        val prof = FloatArray(len)
+        val cross = IntArray(n) { i ->
+            if (horizontal) (w * (0.03f + 0.94f * i / (n - 1))).toInt().coerceIn(0, w - 1)
+            else (h * (0.08f + 0.84f * i / (n - 1))).toInt().coerceIn(0, h - 1)
+        }
+        for (p in 2 until len - 2) {
+            var c = 0
+            for (q in cross) {
+                val d = if (horizontal) l(q, p + 1) - l(q, p - 1) else l(p + 1, q) - l(p - 1, q)
+                if (d >= 18 || d <= -18) c++
+            }
+            prof[p] = c / n.toFloat()
+        }
+        val out = ArrayList<Int>()
+        var p = 2
+        while (p < len - 2) {
+            if (prof[p] < 0.45f) { p++; continue }
+            var best = p; var q = p
+            while (q < len - 2 && (prof[q] >= 0.45f || q - best <= 3)) { if (prof[q] > prof[best]) best = q; q++ }
+            val v = best * f + f / 2
+            if (exclude.none { kotlin.math.abs(it - v) <= exTol }) out.add(v)
+            p = q + 1
+        }
+        return out.toIntArray()
+    }
+
+    /**
      * ตัดขอบดำ/แถบ UI ที่อยู่ "ข้างใน" กรอบ r ออก (กรอบที่ผู้ใช้ลากมาคร่าว ๆ → พอดีภาพ)
      * ไล่จากแต่ละขอบเข้าไปตราบที่ยังเป็นแถว/คอลัมน์มืด ไม่เกิน 45% ของกรอบ
      */
