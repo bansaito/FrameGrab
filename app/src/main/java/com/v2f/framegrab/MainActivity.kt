@@ -15,6 +15,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.CheckBox
 import android.widget.LinearLayout
@@ -145,119 +146,12 @@ class MainActivity : Activity() {
         vidStrip = strip()
         vid.addView(vidStrip.parent as android.view.View, gap(6f))
 
-        col.addView(CheckBox(this).apply {
-            text = "📸 จับภาพนี้ แล้วบันทึกลงแกลเลอรีอัตโนมัติ"
-            setTextColor(Color.WHITE)
-            isChecked = Prefs.autoSaveSingle(this@MainActivity)
-            setOnCheckedChangeListener { _, v -> Prefs.setAutoSaveSingle(this@MainActivity, v) }
-        }, gap(14f))
-
-        col.addView(CheckBox(this).apply {
-            text = "แสดงปุ่มลอยเฉพาะใน TikTok, Instagram, Facebook"
-            setTextColor(Color.WHITE)
-            isChecked = Prefs.onlyInVideoApps(this@MainActivity)
-            setOnCheckedChangeListener { _, v -> Prefs.setOnlyInVideoApps(this@MainActivity, v); refresh() }
-        }, gap(10f))
-        col.addView(CheckBox(this).apply {
-            text = "แสดงเฉพาะตอนดูสตอรี่ (ซ่อนในหน้าฟีด / กำลังติดตาม / สำหรับคุณ)"
-            setTextColor(Color.WHITE)
-            isChecked = Prefs.storyOnly(this@MainActivity)
-            setOnCheckedChangeListener { _, v -> Prefs.setStoryOnly(this@MainActivity, v) }
-        }, gap(4f))
-        appsPermBtn = button("🔓 อนุญาต \"การเข้าถึงข้อมูลการใช้งาน\" ให้ FrameGrab", 0xFF8A5A00.toInt()) {
-            Toast.makeText(this, "เลือก FrameGrab แล้วเปิด \"อนุญาตการเข้าถึงข้อมูลการใช้งาน\"", Toast.LENGTH_LONG).show()
-            try { startActivity(AppWatch.permissionIntent(this)) }
-            catch (e: Exception) { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
-        }
-        col.addView(appsPermBtn, gap(6f))
-        appsNote = label("", 12.5f)
-        col.addView(appsNote, gap(2f))
-
-        col.addView(label("ส่วนที่จะเก็บ", 16f, Color.WHITE), gap(26f))
-        cropBtn = button("", 0xFF2A2D3A.toInt()) { choosePreset() }
-        col.addView(cropBtn, gap(8f))
-        col.addView(CheckBox(this).apply {
-            text = "แสดงกรอบบนจอ (ซ่อนเองตอนจับภาพ ไม่ติดในภาพ)"
-            setTextColor(Color.WHITE)
-            isChecked = Prefs.showGuide(this@MainActivity)
-            setOnCheckedChangeListener { _, v -> Prefs.setShowGuide(this@MainActivity, v) }
-        }, gap(4f))
-        col.addView(button("✏️ ตั้งกรอบเอง (ลากกรอบบนภาพหน้าจอ)", 0xFF2A2D3A.toInt()) {
-            if (Cropper.refFile(this).isFile) startActivity(Intent(this, CropActivity::class.java))
-            else Toast.makeText(this, "เปิดแอปวิดีโอก่อน แล้วแตะปุ่มลอย 🎞️ → ✂️ กรอบ → กำหนดเอง", Toast.LENGTH_LONG).show()
-        }, gap(8f))
-        col.addView(label(
-            "ตัดได้เฉพาะส่วนที่อยู่นอกวิดีโอ (แถบสถานะ, แถบเมนูล่าง, ขอบดำ) ปุ่มหรือตัวหนังสือที่แอปวาดทับบนวิดีโอตัดออกไม่ได้", 12.5f
-        ), gap(2f))
-
-        col.addView(label("ตั้งค่าการอัดต่อเนื่อง", 16f, Color.WHITE), gap(26f))
-        intervalBtn = button("", 0xFF2A2D3A.toInt()) {
-            val cur = Prefs.interval(this)
-            val i = Prefs.INTERVALS.indexOfFirst { it == cur }
-            Prefs.setInterval(this, Prefs.INTERVALS[(i + 1) % Prefs.INTERVALS.size]); refresh()
-        }
-        col.addView(intervalBtn, gap(8f))
-        maxBtn = button("", 0xFF2A2D3A.toInt()) {
-            val cur = Prefs.maxSeconds(this)
-            val i = Prefs.MAX_SECONDS.indexOfFirst { it == cur }
-            Prefs.setMaxSeconds(this, Prefs.MAX_SECONDS[(i + 1) % Prefs.MAX_SECONDS.size]); refresh()
-        }
-        col.addView(maxBtn, gap(8f))
-        val auto = CheckBox(this).apply {
-            text = "หยุดอัดเองเมื่อคลิปจบ (วนกลับมาต้น)"
-            setTextColor(Color.WHITE)
-            isChecked = Prefs.autoStop(this@MainActivity)
-            setOnCheckedChangeListener { _, v -> Prefs.setAutoStop(this@MainActivity, v) }
-        }
-        col.addView(auto, gap(8f))
-        val story = CheckBox(this).apply {
-            text = "หยุดอัดเองเมื่อเลื่อนไปสตอรี่ถัดไป (ไม่เก็บภาพของเรื่องถัดไป)"
-            setTextColor(Color.WHITE)
-            isChecked = Prefs.stopOnNewStory(this@MainActivity)
-            setOnCheckedChangeListener { _, v -> Prefs.setStopOnNewStory(this@MainActivity, v) }
-        }
-        col.addView(story, gap(8f))
-        val dup = CheckBox(this).apply {
-            text = "ข้ามภาพซ้ำ (ตอนวิดีโอค้าง หรือสตอรี่ที่เป็นรูปนิ่ง)"
-            setTextColor(Color.WHITE)
-            isChecked = Prefs.skipDuplicates(this@MainActivity)
-            setOnCheckedChangeListener { _, v -> Prefs.setSkipDuplicates(this@MainActivity, v) }
-        }
-        col.addView(dup, gap(8f))
+        // ===== ตั้งค่า: แยกหมวด แตะหัวข้อเพื่อเปิด/ปิด =====
+        col.addView(label("ตั้งค่า", 18f, Color.WHITE), gap(28f))
         fun box(t: String, get: Boolean, set: (Boolean) -> Unit) = CheckBox(this).apply {
             text = t; setTextColor(Color.WHITE); isChecked = get
             setOnCheckedChangeListener { _, v -> set(v) }
         }
-        col.addView(box("แสดง ✓ ภาพที่บันทึกแล้ว และเตือนก่อนบันทึกซ้ำ", Prefs.saveMarks(this)) { Prefs.setSaveMarks(this, it) }, gap(8f))
-        col.addView(box("สั่นตอนบันทึก (สำเร็จ = สั้นครั้งเดียว, ซ้ำ/พลาด = สองครั้ง)", Prefs.saveHaptic(this)) { Prefs.setSaveHaptic(this, it) }, gap(8f))
-        col.addView(box("แอนิเมชันตอนบันทึก (ภาพวาบ + ป้าย ✓ เด้ง)", Prefs.saveAnim(this)) { Prefs.setSaveAnim(this, it) }, gap(8f))
-        col.addView(box("🎥 หยุดอัดวิดีโอเองเมื่อภาพนิ่ง 10 วิ (ไลฟ์จบ)", Prefs.videoAutoStop(this)) { Prefs.setVideoAutoStop(this, it) }, gap(8f))
-        replayBtn = button("", 0xFF2A2D3A.toInt()) {
-            val cur = Prefs.replaySec(this); val arr = Prefs.REPLAY_SECS
-            Prefs.setReplaySec(this, arr[(arr.indexOf(cur) + 1).let { if (it <= 0 || it >= arr.size) 0 else it }]); refresh()
-        }
-        col.addView(replayBtn, gap(8f))
-        col.addView(box("ใส่ชื่อบัญชีจากหน้าจอในชื่อไฟล์ (ปิด = FrameGrab-วันที่-เลขรัน)", Prefs.nameFromScreen(this)) {
-            Prefs.setNameFromScreen(this, it)
-            if (it && HoldService.instance == null) askHoldPermission()
-            refresh()
-        }, gap(8f))
-        // อ่านชื่อบัญชีต้องใช้สิทธิ์การช่วยเหลือพิเศษ — ไม่ได้เปิด/ระบบปิดไป = ชื่อไฟล์จะเป็น FrameGrab-...
-        nameNote = TextView(this).apply {
-            setTextColor(0xFFFFB74D.toInt()); textSize = 13f
-            setPadding(dp(32f), 0, 0, dp(4f))
-            setOnClickListener { askHoldPermission() }
-        }
-        col.addView(nameNote)
-        col.addView(box("อ่านชื่อจากภาพแทน เมื่อการช่วยเหลือพิเศษไม่ทำงาน (ไทย/อังกฤษ)", Prefs.nameOcr(this)) {
-            Prefs.setNameOcr(this, it); refresh()
-        }, gap(4f))
-        ocrNote = TextView(this).apply { setTextColor(0xFF9AA0A6.toInt()); textSize = 12f; setPadding(dp(32f), 0, 0, dp(4f)) }
-        col.addView(ocrNote)
-        col.addView(box("📋 เมนูคัดลอกข้อความบนจอ (แคปชัน/คอมเมนต์ที่กดคัดลอกไม่ได้)", Prefs.copyText(this)) {
-            Prefs.setCopyText(this, it)
-            if (it && !HoldService.isEnabled(this)) askHoldPermission()
-        }, gap(8f))
         fun holdBox(t: String, get: () -> Boolean, set: (Boolean) -> Unit) = CheckBox(this).apply {
             text = t
             setTextColor(Color.WHITE)
@@ -267,33 +161,106 @@ class MainActivity : Activity() {
                 if (v && !HoldService.isEnabled(this@MainActivity)) askHoldPermission()
             }
         }
-        col.addView(holdBox("IG: กดค้างหน้าจอให้เองตอน 📸 จับภาพ (ไม่ติดชื่อโปรไฟล์)",
-            { Prefs.holdShot(this) }, { Prefs.setHoldShot(this, it) }), gap(8f))
-        val keep = CheckBox(this).apply {
-            text = "แสดงปุ่ม ■ หยุด ระหว่างอัด"
-            setTextColor(Color.WHITE)
-            isChecked = Prefs.keepStopButton(this@MainActivity)
-            setOnCheckedChangeListener { _, v -> Prefs.setKeepStopButton(this@MainActivity, v) }
-        }
-        col.addView(keep, gap(8f))
-        col.addView(label(
-            "ระหว่างอัด ปุ่มกลมจะเป็น ■ สีแดงพร้อมเวลาที่อัด แตะเพื่อหยุด ปุ่มจะย้ายไปนอกกรอบที่เก็บเอง " +
-            "(ถ้ากรอบเป็นทั้งจอ ปุ่มอาจติดในภาพ)\n" +
-            "ปิดตัวเลือกนี้ = ซ่อนปุ่มตลอดการอัด หยุดได้ที่แถบแจ้งเตือน", 12.5f
-        ), gap(2f))
+        fun note(t: String) = label(t, 12.5f)
 
-        col.addView(label("วิธีใช้", 16f, Color.WHITE), gap(26f))
-        col.addView(label(
+        // --- การบันทึก ---
+        val gSave = group(col, "การบันทึก", "ป้ายแจ้ง, ✓ ภาพที่บันทึกแล้ว, สั่น")
+        gSave.addView(box("แสดงป้ายเล็ก \"บันทึกภาพที่ N แล้ว\" ตอนบันทึก", Prefs.saveNotice(this)) { Prefs.setSaveNotice(this, it) }, gap(4f))
+        gSave.addView(box("แสดง ✓ ภาพที่บันทึกแล้ว และเตือนก่อนบันทึกซ้ำ", Prefs.saveMarks(this)) { Prefs.setSaveMarks(this, it) }, gap(4f))
+        gSave.addView(box("สั่นตอนบันทึก (สำเร็จ = สั้นครั้งเดียว, ซ้ำ/พลาด = สองครั้ง)", Prefs.saveHaptic(this)) { Prefs.setSaveHaptic(this, it) }, gap(4f))
+        gSave.addView(box("แอนิเมชันตอนบันทึก (ภาพวาบ + ✓ เด้ง)", Prefs.saveAnim(this)) { Prefs.setSaveAnim(this, it) }, gap(4f))
+        gSave.addView(box("จับภาพนี้ แล้วบันทึกลงแกลเลอรีอัตโนมัติ", Prefs.autoSaveSingle(this)) { Prefs.setAutoSaveSingle(this, it) }, gap(4f))
+
+        // --- ปุ่มลอย ---
+        val gFab = group(col, "ปุ่มลอย", "แสดงในแอปไหน, ปุ่มหยุด, คัดลอกข้อความ")
+        gFab.addView(box("แสดงปุ่มลอยเฉพาะใน TikTok, Instagram, Facebook", Prefs.onlyInVideoApps(this)) {
+            Prefs.setOnlyInVideoApps(this, it); refresh()
+        }, gap(4f))
+        gFab.addView(box("แสดงเฉพาะตอนดูสตอรี่ (ซ่อนในหน้าฟีด / กำลังติดตาม / สำหรับคุณ)", Prefs.storyOnly(this)) { Prefs.setStoryOnly(this, it) }, gap(4f))
+        appsPermBtn = button("อนุญาต \"การเข้าถึงข้อมูลการใช้งาน\" ให้ FrameGrab", 0xFF8A5A00.toInt()) {
+            Toast.makeText(this, "เลือก FrameGrab แล้วเปิด \"อนุญาตการเข้าถึงข้อมูลการใช้งาน\"", Toast.LENGTH_LONG).show()
+            try { startActivity(AppWatch.permissionIntent(this)) }
+            catch (e: Exception) { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+        }
+        gFab.addView(appsPermBtn, gap(6f))
+        appsNote = label("", 12.5f)
+        gFab.addView(appsNote, gap(2f))
+        gFab.addView(box("แสดงปุ่ม ■ หยุด ระหว่างอัด", Prefs.keepStopButton(this)) { Prefs.setKeepStopButton(this, it) }, gap(8f))
+        gFab.addView(note("ปิด = ซ่อนปุ่มตลอดการอัด หยุดได้ที่แถบแจ้งเตือน (ถ้ากรอบเป็นทั้งจอ ปุ่มอาจติดในภาพ)"), gap(0f))
+        gFab.addView(box("เมนูคัดลอกข้อความบนจอ (แคปชัน/คอมเมนต์ที่กดคัดลอกไม่ได้)", Prefs.copyText(this)) {
+            Prefs.setCopyText(this, it)
+            if (it && !HoldService.isEnabled(this)) askHoldPermission()
+        }, gap(8f))
+        gFab.addView(holdBox("IG: กดค้างหน้าจอให้เองตอนจับภาพ (ไม่ติดชื่อโปรไฟล์)",
+            { Prefs.holdShot(this) }, { Prefs.setHoldShot(this, it) }), gap(4f))
+
+        // --- กรอบที่เก็บ ---
+        val gCrop = group(col, "กรอบที่เก็บ", "สัดส่วนกรอบ, แสดงกรอบบนจอ, ตั้งกรอบเอง")
+        cropBtn = button("", 0xFF2A2D3A.toInt()) { choosePreset() }
+        gCrop.addView(cropBtn, gap(6f))
+        gCrop.addView(box("แสดงกรอบบนจอ (ซ่อนเองตอนจับภาพ ไม่ติดในภาพ)", Prefs.showGuide(this)) { Prefs.setShowGuide(this, it) }, gap(4f))
+        gCrop.addView(button("ตั้งกรอบเอง (ลากกรอบบนภาพหน้าจอ)", 0xFF2A2D3A.toInt()) {
+            if (Cropper.refFile(this).isFile) startActivity(Intent(this, CropActivity::class.java))
+            else Toast.makeText(this, "เปิดแอปวิดีโอก่อน แล้วแตะปุ่มลอย → กรอบ → กำหนดเอง", Toast.LENGTH_LONG).show()
+        }, gap(8f))
+        gCrop.addView(note("ตัดได้เฉพาะส่วนที่อยู่นอกวิดีโอ (แถบสถานะ, แถบเมนูล่าง, ขอบดำ) ปุ่มหรือตัวหนังสือที่แอปวาดทับบนวิดีโอตัดออกไม่ได้"), gap(4f))
+
+        // --- อัดต่อเนื่อง ---
+        val gRec = group(col, "อัดต่อเนื่อง", "ความถี่, ความยาวสูงสุด, หยุดอัตโนมัติ")
+        intervalBtn = button("", 0xFF2A2D3A.toInt()) {
+            val cur = Prefs.interval(this)
+            val i = Prefs.INTERVALS.indexOfFirst { it == cur }
+            Prefs.setInterval(this, Prefs.INTERVALS[(i + 1) % Prefs.INTERVALS.size]); refresh()
+        }
+        gRec.addView(intervalBtn, gap(6f))
+        maxBtn = button("", 0xFF2A2D3A.toInt()) {
+            val cur = Prefs.maxSeconds(this)
+            val i = Prefs.MAX_SECONDS.indexOfFirst { it == cur }
+            Prefs.setMaxSeconds(this, Prefs.MAX_SECONDS[(i + 1) % Prefs.MAX_SECONDS.size]); refresh()
+        }
+        gRec.addView(maxBtn, gap(8f))
+        replayBtn = button("", 0xFF2A2D3A.toInt()) {
+            val cur = Prefs.replaySec(this); val arr = Prefs.REPLAY_SECS
+            Prefs.setReplaySec(this, arr[(arr.indexOf(cur) + 1).let { if (it <= 0 || it >= arr.size) 0 else it }]); refresh()
+        }
+        gRec.addView(replayBtn, gap(8f))
+        gRec.addView(box("หยุดอัดเองเมื่อคลิปจบ (วนกลับมาต้น)", Prefs.autoStop(this)) { Prefs.setAutoStop(this, it) }, gap(8f))
+        gRec.addView(box("หยุดอัดเองเมื่อเลื่อนไปสตอรี่ถัดไป", Prefs.stopOnNewStory(this)) { Prefs.setStopOnNewStory(this, it) }, gap(4f))
+        gRec.addView(box("ข้ามภาพซ้ำ (ตอนวิดีโอค้าง หรือสตอรี่ที่เป็นรูปนิ่ง)", Prefs.skipDuplicates(this)) { Prefs.setSkipDuplicates(this, it) }, gap(4f))
+        gRec.addView(box("หยุดอัดวิดีโอเองเมื่อภาพนิ่ง 10 วิ (ไลฟ์จบ)", Prefs.videoAutoStop(this)) { Prefs.setVideoAutoStop(this, it) }, gap(4f))
+
+        // --- ชื่อไฟล์ ---
+        val gName = group(col, "ชื่อไฟล์", "ใส่ชื่อบัญชีในชื่อไฟล์")
+        gName.addView(box("ใส่ชื่อบัญชีจากหน้าจอในชื่อไฟล์ (ปิด = FrameGrab-วันที่-เลขรัน)", Prefs.nameFromScreen(this)) {
+            Prefs.setNameFromScreen(this, it)
+            if (it && HoldService.instance == null) askHoldPermission()
+            refresh()
+        }, gap(4f))
+        // อ่านชื่อบัญชีต้องใช้สิทธิ์การช่วยเหลือพิเศษ — ไม่ได้เปิด/ระบบปิดไป = ชื่อไฟล์จะเป็น FrameGrab-...
+        nameNote = TextView(this).apply {
+            setTextColor(0xFFFFB74D.toInt()); textSize = 13f
+            setPadding(dp(32f), 0, 0, dp(4f))
+            setOnClickListener { askHoldPermission() }
+        }
+        gName.addView(nameNote)
+        gName.addView(box("อ่านชื่อจากภาพแทน เมื่อการช่วยเหลือพิเศษไม่ทำงาน (ไทย/อังกฤษ)", Prefs.nameOcr(this)) {
+            Prefs.setNameOcr(this, it); refresh()
+        }, gap(4f))
+        ocrNote = TextView(this).apply { setTextColor(0xFF9AA0A6.toInt()); textSize = 12f; setPadding(dp(32f), 0, 0, dp(4f)) }
+        gName.addView(ocrNote)
+
+        // --- วิธีใช้ ---
+        val gHelp = group(col, "วิธีใช้", "ขั้นตอนเริ่มต้น และปุ่มในหน้าดูภาพ")
+        gHelp.addView(label(
             "1. กด \"เปิดปุ่มลอย\" แล้วอนุญาต \"แสดงทับแอปอื่น\"\n" +
             "2. กดอนุญาตการจับภาพหน้าจอ\n" +
-            "3. เปิด TikTok / IG / Facebook แล้วแตะปุ่ม 🎞️ (บรรทัดบนสุดของเมนูบอกสัดส่วนวิดีโอที่เล่นอยู่)\n" +
-            "   📸 จับภาพนี้ — จับภาพทีละภาพ\n" +
-            "   ⏺ อัดต่อเนื่อง — เล่นคลิปไปเรื่อย ๆ แล้วจับทุก 0.1–1 วิ (ตั้งได้)\n" +
+            "3. เปิด TikTok / IG / Facebook แล้วแตะปุ่มลอย (บรรทัดบนสุดของเมนูบอกสัดส่วนวิดีโอที่เล่นอยู่)\n" +
+            "   จับภาพนี้ — จับภาพทีละภาพ\n" +
+            "   อัดต่อเนื่อง — เล่นคลิปไปเรื่อย ๆ แล้วจับทุก 0.1–1 วิ (ตั้งได้)\n" +
             "4. อัดเสร็จจะเปิดหน้าดูภาพให้เอง: ‹ › หรือปัดซ้าย/ขวาเปลี่ยนภาพ, ถ่างนิ้วซูม, กดค้างตรงไหนก็ได้ (ยกเว้นปุ่ม) = บันทึก\n" +
-            "   💾 บันทึกภาพนี้ (กดค้าง = ทั้งหมด) · ↗ เปิดด้วยแอปอื่น/เบราว์เซอร์ · 📤 แชร์ทั้งหมด\n" +
-            "   🗑 ลบภาพนี้ (กดค้าง = ล้างทั้งหมด)\n\n" +
+            "   ปุ่มบันทึก: แตะ = ภาพนี้, กดค้าง = ทั้งหมด · ปุ่มถังขยะ: แตะ = ลบภาพนี้, กดค้าง = ล้างทั้งหมด\n\n" +
             "ภาพมาจากการจับหน้าจอ จึงได้ความละเอียดเท่าจอ และอาจมีข้อความหรือปุ่มของแอปนั้นติดมาด้วย", 13.5f
-        ), gap(6f))
+        ), gap(4f))
 
         val scroll = ScrollView(this).apply { setBackgroundColor(0xFF12141B.toInt()); addView(col) }
         setContentView(scroll)
@@ -466,6 +433,40 @@ class MainActivity : Activity() {
         @Suppress("DEPRECATION")
         // ให้เลือกเองได้ "แอปเดียว" (ไม่ติดแจ้งเตือน/ปุ่มระบบในภาพ) หรือ "ทั้งหน้าจอ"
         startActivityForResult(mpm.createScreenCaptureIntent(), REQ_CAPTURE)
+    }
+
+    /** หมวดตั้งค่าแบบพับได้: แตะหัวข้อ = เปิด/ปิด (จำไว้ว่าเปิดหมวดไหนอยู่) */
+    private fun group(parent: LinearLayout, title: String, sub: String): LinearLayout {
+        val sp = getSharedPreferences("ui", MODE_PRIVATE)
+        val key = "open_$title"
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply { setColor(0xFF181B26.toInt()); cornerRadius = dp(14f).toFloat(); setStroke(dp(1f), 0xFF2C3142.toInt()) }
+        }
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14f), dp(12f), dp(12f), dp(12f))
+        }
+        val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        titles.addView(label(title, 15.5f, Color.WHITE))
+        titles.addView(label(sub, 12f, 0xFF8B90A0.toInt()))
+        val chev = label("›", 22f, 0xFF8B90A0.toInt())
+        head.addView(titles, LinearLayout.LayoutParams(0, -2, 1f))
+        head.addView(chev)
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10f), 0, dp(12f), dp(12f))
+        }
+        fun apply(open: Boolean) { body.visibility = if (open) View.VISIBLE else View.GONE; chev.rotation = if (open) 90f else 0f }
+        apply(sp.getBoolean(key, false))
+        head.setOnClickListener {
+            val open = body.visibility != View.VISIBLE
+            apply(open); sp.edit().putBoolean(key, open).apply()
+        }
+        card.addView(head)
+        card.addView(body)
+        parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8f) })
+        return body
     }
 
     // ---------- กล่องแยกโหมด ----------

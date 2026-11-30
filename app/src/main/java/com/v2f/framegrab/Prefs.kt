@@ -48,6 +48,10 @@ object Prefs {
     fun saveMarks(c: Context): Boolean = sp(c).getBoolean("saveMarks", true)
     fun setSaveMarks(c: Context, v: Boolean) = sp(c).edit().putBoolean("saveMarks", v).apply()
     /** สั่นต่างกันตามผลการบันทึก (ปิดเป็นค่าเริ่มต้น) */
+    /** ป้ายเล็กกลางล่าง "บันทึกภาพที่ N แล้ว" (1 วิ) */
+    fun saveNotice(c: Context): Boolean = sp(c).getBoolean("saveNotice", true)
+    fun setSaveNotice(c: Context, v: Boolean) = sp(c).edit().putBoolean("saveNotice", v).apply()
+
     fun saveHaptic(c: Context): Boolean = sp(c).getBoolean("saveHaptic", false)
     fun setSaveHaptic(c: Context, v: Boolean) = sp(c).edit().putBoolean("saveHaptic", v).apply()
     /** แอนิเมชันตอนบันทึก (ปิดเป็นค่าเริ่มต้น) */

@@ -459,7 +459,7 @@ class ViewerActivity : Activity() {
             }
         }
         dupAskName = null
-        qBegin(listOf(f))
+        qBegin(listOf(f), "ภาพที่ $n")
         saveOne(f)
     }
 
@@ -480,7 +480,7 @@ class ViewerActivity : Activity() {
     private fun saveAll() {
         if (frames.isEmpty()) return
         val list = frames
-        qBegin(list)
+        qBegin(list, "")
         for (fr in list) pendingSet.add(fr.file.name)
         updateSavedUi()
         exec.execute {
@@ -508,11 +508,14 @@ class ViewerActivity : Activity() {
     private lateinit var saveDone: TextView
     private var qBusy = 0
     private var qFail = 0
+    private var qTotal = 0
+    private var qLabel = ""
     private val restoreBtn = Runnable { saveDone.visibility = View.GONE; saveIcon.alpha = 1f }
 
-    private fun qBegin(list: List<FrameStore.Frame>) {
-        if (qBusy == 0) qFail = 0
+    private fun qBegin(list: List<FrameStore.Frame>, label: String) {
+        if (qBusy == 0) { qFail = 0; qTotal = 0; qLabel = label } else qLabel = ""
         qBusy += list.size
+        qTotal += list.size
         qRender()
     }
 
@@ -526,10 +529,14 @@ class ViewerActivity : Activity() {
         main.removeCallbacks(restoreBtn)
         saveCount.text = qBusy.toString()
         saveCount.visibility = if (qBusy > 1) View.VISIBLE else View.GONE
+        // ป้ายเล็กกลางล่าง (ปิดได้ในตั้งค่า)
+        val pill = Prefs.saveNotice(this)
         if (qBusy > 0) {
             saveSpin.visibility = View.VISIBLE; saveDone.visibility = View.GONE; saveIcon.alpha = 0.3f
+            if (pill && qTotal > 1) notice("กำลังบันทึก ${qTotal - qBusy}/$qTotal", long = true)
             return
         }
+        if (pill && qFail == 0) notice(if (qTotal == 1 && qLabel.isNotEmpty()) "บันทึก${qLabel}แล้ว" else "บันทึกแล้ว $qTotal ภาพ")
         saveSpin.visibility = View.GONE
         saveIcon.alpha = 0f
         saveDone.visibility = View.VISIBLE
