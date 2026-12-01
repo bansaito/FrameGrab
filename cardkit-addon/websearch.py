@@ -14,7 +14,7 @@ from urllib.parse import quote_plus
 from aqt import gui_hooks, mw
 from aqt.qt import (
     QAction, QApplication, QCheckBox, QDialog, QDialogButtonBox, QHBoxLayout, QHeaderView, QLabel,
-    QPlainTextEdit, QPushButton, QTableWidget, QTableWidgetItem, QUrl, QVBoxLayout,
+    QObject, QPlainTextEdit, QPushButton, QTableWidget, QTableWidgetItem, QUrl, QVBoxLayout,
 )
 from aqt.utils import openLink, tooltip
 
@@ -127,26 +127,75 @@ def _clip_text():
     return ""
 
 
+def _cmd_key(ev):
+    """⌘/Ctrl + V C X A Z ตามตำแหน่งปุ่ม (แป้นไทยก็ได้) · ไม่ใช่ = None"""
+    from aqt.qt import QKeySequence, Qt
+    if ev.matches(QKeySequence.StandardKey.Paste):
+        return "V"
+    mods = ev.modifiers()
+    if not (mods & Qt.KeyboardModifier.ControlModifier) or (mods & Qt.KeyboardModifier.AltModifier):
+        return None
+    try:
+        from . import keymap
+        k = keymap.latin(ev)
+    except Exception:
+        k = None
+    if not k:
+        t = ev.text() or ""
+        k = t.upper() if len(t) == 1 and t.isascii() else None
+    return k if k in ("V", "C", "X", "A", "Z") else None
+
+
+class _TablePaste(QObject):
+    """วางตอนเลือกช่องในตาราง (เช่นวางจาก Maccy ที่ทำให้ช่องหลุดโหมดแก้ไข)
+    ช่อง prompt → ลงกล่อง prompt ด้านล่าง · ช่องอื่น → แทนที่ข้อความในช่อง"""
+
+    def __init__(self, dlg):
+        super().__init__(dlg)
+        self.dlg = dlg
+
+    def eventFilter(self, obj, ev):
+        from aqt.qt import QEvent, QAbstractItemView
+        t = ev.type()
+        if t not in (QEvent.Type.ShortcutOverride, QEvent.Type.KeyPress):
+            return False
+        if self.dlg.t.state() == QAbstractItemView.State.EditingState:
+            return False                         # กำลังแก้ในช่องอยู่ → ให้ช่องจัดการเอง
+        k = _cmd_key(ev)
+        if k not in ("V", "C"):
+            return False
+        if t == QEvent.Type.ShortcutOverride:
+            ev.accept()
+            return True
+        r, c = self.dlg.t.currentRow(), self.dlg.t.currentColumn()
+        if r < 0 or c < 0 or c > 2:
+            return True
+        if k == "C":
+            it = self.dlg.t.item(r, c)
+            QApplication.clipboard().setText(it.text() if it else "")
+            return True
+        txt = _clip_text()
+        if not txt:
+            return True
+        if c == 2:
+            self.dlg.pe.setFocus()
+            self.dlg.pe.moveCursor(self.dlg.pe.textCursor().MoveOperation.End)
+            self.dlg.pe.insertPlainText(txt)
+        else:
+            it = self.dlg.t.item(r, c)
+            if it is None:
+                it = QTableWidgetItem("")
+                self.dlg.t.setItem(r, c, it)
+            it.setText(txt.strip())
+        return True
+
+
 class _PasteEdit(QPlainTextEdit):
     """กล่องข้อความที่ ⌘V / Ctrl+V (และ ⌘C ⌘X ⌘A ⌘Z) ใช้ได้แน่ ๆ แม้แป้นเป็นภาษาไทย
     (Maccy / ตัวจัดการคลิปบอร์ดอื่นวางด้วยการส่ง ⌘V → ตอนแป้นไทยปุ่มนี้คือ "อ")"""
 
     def _cmd(self, ev):
-        from aqt.qt import QKeySequence, Qt
-        if ev.matches(QKeySequence.StandardKey.Paste):
-            return "V"
-        mods = ev.modifiers()
-        if not (mods & Qt.KeyboardModifier.ControlModifier) or (mods & Qt.KeyboardModifier.AltModifier):
-            return None
-        try:
-            from . import keymap
-            k = keymap.latin(ev)
-        except Exception:
-            k = None
-        if not k:
-            t = ev.text() or ""
-            k = t.upper() if len(t) == 1 and t.isascii() else None
-        return k if k in ("V", "C", "X", "A", "Z") else None
+        return _cmd_key(ev)
 
     def event(self, ev):
         from aqt.qt import QEvent
@@ -218,6 +267,8 @@ class ActionsDialog(QDialog):
         self._ready = False
         self.t.currentCellChanged.connect(lambda r, c, pr, pc: self._load_pe(r))
         self.t.itemChanged.connect(self._item_changed)
+        self._tp = _TablePaste(self)
+        self.t.installEventFilter(self._tp)
         for a in actions():
             self._row(a)
         if self.t.rowCount():
