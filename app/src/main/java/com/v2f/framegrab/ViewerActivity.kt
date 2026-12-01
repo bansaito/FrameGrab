@@ -98,14 +98,9 @@ class ViewerActivity : Activity() {
         root.addView(flash, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         // ป้าย ✓ ภาพนี้บันทึกแล้ว (มุมขวาบน ใต้แถบปุ่ม)
         // วงกลมเล็ก: เขียวมีเครื่องหมายถูก = บันทึกแล้ว, ฟ้า = กำลังบันทึก
-        badge = TextView(this).apply {
-            text = "✓"; setTextColor(Color.WHITE); textSize = 15f; paint.isFakeBoldText = true
-            gravity = Gravity.CENTER; includeFontPadding = false
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFF34A853.toInt()) }
-            elevation = dp(4f).toFloat(); visibility = View.GONE
-        }
-        root.addView(badge, FrameLayout.LayoutParams(dp(28f), dp(28f),
-            Gravity.TOP or Gravity.END).apply { topMargin = dp(110f); marginEnd = dp(12f) })
+        badge = CheckBadge(this).apply { elevation = dp(4f).toFloat(); visibility = View.GONE }
+        root.addView(badge, FrameLayout.LayoutParams(dp(48f), dp(48f),
+            Gravity.TOP or Gravity.END).apply { topMargin = dp(100f); marginEnd = dp(2f) })
 
         // ---------- ปุ่มซ้าย/ขวา (แบบในส่วนเสริม) ----------
         fun arrow(t: String, onClick: () -> Unit) = TextView(this).apply {
@@ -404,7 +399,7 @@ class ViewerActivity : Activity() {
 
     // ---------- จำภาพที่บันทึกแล้ว / กันบันทึกซ้ำ / สั่น / แอนิเมชัน ----------
     private lateinit var flash: View
-    private lateinit var badge: TextView
+    private lateinit var badge: CheckBadge
     private var savedSet: MutableSet<String> = mutableSetOf()
     private val pendingSet = HashSet<String>()
     private var dupAskName: String? = null
@@ -417,8 +412,7 @@ class ViewerActivity : Activity() {
         val saved = isSavedNow(idx)
         val busy = !saved && frames.getOrNull(idx)?.file?.name in pendingSet
         count.text = "${idx + 1} / ${frames.size}"
-        badge.text = if (busy) "…" else "✓"
-        (badge.background as? GradientDrawable)?.setColor(if (busy) 0xFF4285F4.toInt() else 0xFF34A853.toInt())
+        badge.busy = busy
         badge.visibility = if (saved || busy) View.VISIBLE else View.GONE
     }
 
@@ -435,12 +429,10 @@ class ViewerActivity : Activity() {
     }
 
     private fun animateSaved() {
+        badge.play(Prefs.checkAnim(this))
         if (!Prefs.saveAnim(this)) return
         flash.animate().cancel(); flash.alpha = 0.6f
         flash.animate().alpha(0f).setDuration(260).start()
-        badge.scaleX = 0.5f; badge.scaleY = 0.5f
-        badge.animate().scaleX(1f).scaleY(1f).setDuration(260)
-            .setInterpolator(android.view.animation.OvershootInterpolator(3f)).start()
     }
 
     private fun saveCurrent() {

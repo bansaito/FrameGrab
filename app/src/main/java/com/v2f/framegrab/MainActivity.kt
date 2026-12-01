@@ -168,7 +168,20 @@ class MainActivity : Activity() {
         gSave.addView(box("แสดงป้ายเล็ก \"บันทึกภาพที่ N แล้ว\" ตอนบันทึก", Prefs.saveNotice(this)) { Prefs.setSaveNotice(this, it) }, gap(4f))
         gSave.addView(box("แสดง ✓ ภาพที่บันทึกแล้ว และเตือนก่อนบันทึกซ้ำ", Prefs.saveMarks(this)) { Prefs.setSaveMarks(this, it) }, gap(4f))
         gSave.addView(box("สั่นตอนบันทึก (สำเร็จ = สั้นครั้งเดียว, ซ้ำ/พลาด = สองครั้ง)", Prefs.saveHaptic(this)) { Prefs.setSaveHaptic(this, it) }, gap(4f))
-        gSave.addView(box("แอนิเมชันตอนบันทึก (ภาพวาบ + ✓ เด้ง)", Prefs.saveAnim(this)) { Prefs.setSaveAnim(this, it) }, gap(4f))
+        gSave.addView(box("ภาพวาบตอนบันทึก", Prefs.saveAnim(this)) { Prefs.setSaveAnim(this, it) }, gap(4f))
+        // แอนิเมชัน ✓ มุมขวาบนของภาพ: เลือกได้แบบเดียว
+        gSave.addView(label("แอนิเมชัน ✓ มุมภาพ ตอนบันทึกเสร็จ", 14f, Color.WHITE), gap(12f))
+        val rgA = android.widget.RadioGroup(this)
+        val curA = Prefs.checkAnim(this)
+        for ((id, name) in CheckBadge.STYLES) {
+            val rb = android.widget.RadioButton(this).apply {
+                this.id = View.generateViewId(); text = name; setTextColor(Color.WHITE); tag = id
+            }
+            rgA.addView(rb)
+            if (id == curA) rgA.check(rb.id)
+        }
+        rgA.setOnCheckedChangeListener { g, cid -> (g.findViewById<View>(cid)?.tag as? String)?.let { Prefs.setCheckAnim(this, it) } }
+        gSave.addView(rgA, gap(2f))
         gSave.addView(box("จับภาพนี้ แล้วบันทึกลงแกลเลอรีอัตโนมัติ", Prefs.autoSaveSingle(this)) { Prefs.setAutoSaveSingle(this, it) }, gap(4f))
 
         // --- ปุ่มลอย ---

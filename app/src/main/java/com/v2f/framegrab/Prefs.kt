@@ -66,6 +66,9 @@ object Prefs {
     fun saveHaptic(c: Context): Boolean = sp(c).getBoolean("saveHaptic", false)
     fun setSaveHaptic(c: Context, v: Boolean) = sp(c).edit().putBoolean("saveHaptic", v).apply()
     /** แอนิเมชันตอนบันทึก (ปิดเป็นค่าเริ่มต้น) */
+    /** แอนิเมชัน ✓ มุมภาพตอนบันทึกเสร็จ (ดู CheckBadge.STYLES) */
+    fun checkAnim(c: Context): String = sp(c).getString("checkAnim", "ring") ?: "ring"
+    fun setCheckAnim(c: Context, v: String) = sp(c).edit().putString("checkAnim", v).apply()
     fun saveAnim(c: Context): Boolean = sp(c).getBoolean("saveAnim", false)
     fun setSaveAnim(c: Context, v: Boolean) = sp(c).edit().putBoolean("saveAnim", v).apply()
     /** ข้ามภาพที่ซ้ำกับภาพก่อนหน้า (วิดีโอค้าง/รูปนิ่ง) */
