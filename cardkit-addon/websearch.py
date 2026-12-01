@@ -267,6 +267,12 @@ class ActionsDialog(QDialog):
         self._ready = False
         self.t.currentCellChanged.connect(lambda r, c, pr, pc: self._load_pe(r))
         self.t.itemChanged.connect(self._item_changed)
+        # คลิกครั้งเดียวแก้ได้เลย: ชื่อ/ลิงก์ = แก้ในช่อง (เคอร์เซอร์ตรงที่คลิก) · prompt = ไปกล่องด้านล่าง
+        from aqt.qt import QAbstractItemView
+        self.t.setEditTriggers(QAbstractItemView.EditTrigger.DoubleClicked
+                               | QAbstractItemView.EditTrigger.EditKeyPressed
+                               | QAbstractItemView.EditTrigger.AnyKeyPressed)
+        self.t.cellClicked.connect(self._cell_clicked)
         self._tp = _TablePaste(self)
         self.t.installEventFilter(self._tp)
         for a in actions():
@@ -306,6 +312,29 @@ class ActionsDialog(QDialog):
         box.toggled.connect(lambda _=False: self._autosave())
         self.t.setCellWidget(r, 3, box)
         self._autosave()
+
+    def _cell_clicked(self, r, c):
+        from aqt.qt import QCursor, QLineEdit, QTimer
+        if c == 2:
+            self.pe.setFocus()
+            cur = self.pe.textCursor()
+            cur.movePosition(cur.MoveOperation.End)
+            self.pe.setTextCursor(cur)
+            return
+        if c not in (0, 1):
+            return
+        it = self.t.item(r, c)
+        if it is None:
+            it = QTableWidgetItem("")
+            self.t.setItem(r, c, it)
+        self.t.editItem(it)
+
+        def place():
+            w = QApplication.focusWidget()
+            if isinstance(w, QLineEdit):
+                w.deselect()
+                w.setCursorPosition(w.cursorPositionAt(w.mapFromGlobal(QCursor.pos())))
+        QTimer.singleShot(0, place)
 
     def _load_pe(self, r):
         self._loading = True
