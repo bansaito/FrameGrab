@@ -3,8 +3,9 @@
 ตั้งค่าที่ CardKit → ✏️ ทบทวน / แก้ไข → "แก้เมนูคลิกขวา…"
 
 แต่ละบรรทัด: ชื่อ · ลิงก์ · prompt
-  {text}   = ข้อความที่เลือก
-  {prompt} = prompt ที่เติม {text} แล้ว (ใส่ในลิงก์ได้)
+  prompt   = ข้อความที่ต่อท้าย "ข้อความที่คลุมดำ" ให้เอง (ว่าง = ใช้แค่ข้อความที่คลุมดำ)
+  {prompt} = ในลิงก์: ข้อความที่คลุมดำ + prompt
+  ({text} ใน prompt ยังใช้ได้ ถ้าอยากวางข้อความที่คลุมดำไว้ตรงอื่น)
   copy     = คัดลอก prompt ไว้ด้วย (เว็บที่ส่งข้อความทางลิงก์ไม่ได้ → กด Cmd/Ctrl+V วาง)
 """
 
@@ -22,9 +23,9 @@ from .mqa import ADDON, cfg, on
 CFG = "context_actions"
 DEFAULTS = [
     {"label": "🔍 ค้นหาในเว็บ", "url": "https://www.google.com/search?q={prompt}",
-     "prompt": "{text}", "copy": False},
+     "prompt": "", "copy": False},
     {"label": "🎨 สร้างภาพ", "url": "https://gemini.google.com/app?prompt={prompt}",
-     "prompt": "{text}\n\nสร้างภาพประกอบเรื่องข้างบนนี้ ให้จำง่าย เข้าใจทันทีที่เห็น", "copy": True},
+     "prompt": "สร้างภาพประกอบเรื่องข้างบนนี้ ให้จำง่าย เข้าใจทันทีที่เห็น", "copy": True},
 ]
 _OLD_GEMINI_PROMPT = "สร้างภาพประกอบที่ช่วยให้จำเรื่องนี้ได้ง่าย เข้าใจทันทีที่เห็น: {text}"
 
@@ -37,8 +38,15 @@ def actions():
         u = a.get("url") or ""
         if "gemini.google.com/app?q=" in u:
             a["url"] = u.replace("gemini.google.com/app?q=", "gemini.google.com/app?prompt=")
-        if a.get("prompt") == _OLD_GEMINI_PROMPT:
-            a["prompt"] = DEFAULTS[1]["prompt"]
+        pr = a.get("prompt") or ""
+        if pr == _OLD_GEMINI_PROMPT:
+            pr = DEFAULTS[1]["prompt"]
+        # ของเก่ามี {text} นำหน้า → ตอนนี้ต่อท้ายให้เองแล้ว ตัดออก
+        if pr.strip() == "{text}":
+            pr = ""
+        elif pr.startswith("{text}"):
+            pr = pr[len("{text}"):].lstrip("\n :")
+        a["prompt"] = pr
     return v
 
 
@@ -47,8 +55,16 @@ def _short(text):
     return t if len(t) <= 24 else t[:22] + "…"
 
 
+def build_prompt(a, text):
+    """ข้อความที่คลุมดำ + prompt ต่อท้าย (ถ้า prompt มี {text} = วางตรงนั้นแทน)"""
+    pr = (a.get("prompt") or "").strip()
+    if "{text}" in pr:
+        return pr.replace("{text}", text)
+    return f"{text}\n\n{pr}" if pr else text
+
+
 def _run(a, text):
-    prompt = (a.get("prompt") or "{text}").replace("{text}", text)
+    prompt = build_prompt(a, text)
     if a.get("copy"):
         QApplication.clipboard().setText(prompt)
     url = (a.get("url") or "").replace("{prompt}", quote_plus(prompt)).replace("{text}", quote_plus(text))
@@ -135,14 +151,15 @@ class _PasteEdit(QPlainTextEdit):
             self.setFocus()
 
 class ActionsDialog(QDialog):
-    COLS = ("ชื่อในเมนู", "ลิงก์ (ใส่ {prompt})", "prompt (ใส่ {text})", "คัดลอก")
+    COLS = ("ชื่อในเมนู", "ลิงก์ (ใส่ {prompt})", "prompt (ต่อท้ายข้อความที่คลุมดำ)", "คัดลอก")
 
     def __init__(self, parent=None):
         super().__init__(parent or mw)
         self.setWindowTitle("CardKit · เมนูคลิกขวา")
         self.resize(920, 560)
         lay = QVBoxLayout(self)
-        tip = QLabel("{text} = ข้อความที่เลือก · {prompt} = prompt ที่เติมข้อความแล้ว · "
+        tip = QLabel("prompt จะต่อท้ายข้อความที่คลุมดำให้เอง (ว่าง = ใช้แค่ข้อความที่คลุมดำ) · "
+                     "{prompt} ในลิงก์ = ข้อความที่คลุมดำ + prompt · "
                      "ติ๊ก \"คัดลอก\" = คัดลอก prompt ไว้ให้วางเอง (เช่น Gemini) · "
                      "คลิกบรรทัดแล้วแก้ prompt ในกล่องด้านล่างได้หลายบรรทัด")
         tip.setWordWrap(True)
@@ -161,20 +178,17 @@ class ActionsDialog(QDialog):
         self.plabel = QLabel("prompt ของบรรทัดที่เลือก:")
         head.addWidget(self.plabel)
         head.addStretch(1)
-        ins = QPushButton("แทรก {text}")
-        ins.setToolTip("ใส่ตำแหน่งของข้อความที่คลุมดำ")
-        ins.clicked.connect(lambda: self.pe.insertPlainText("{text}"))
-        head.addWidget(ins)
         pst = QPushButton("📋 วาง")
         pst.setToolTip("วางข้อความจากคลิปบอร์ด (⌘V / Ctrl+V ก็ได้)")
         pst.clicked.connect(lambda: self.pe.paste_clip())
         head.addWidget(pst)
         lay.addLayout(head)
         self.pe = _PasteEdit()
-        self.pe.setPlaceholderText("เช่น {text}\n\nสร้างภาพประกอบเรื่องข้างบนนี้ ให้จำง่าย")
+        self.pe.setPlaceholderText("เช่น สร้างภาพประกอบเรื่องข้างบนนี้ ให้จำง่าย\n(จะต่อท้ายข้อความที่คลุมดำให้เอง)")
         self.pe.textChanged.connect(self._pe_changed)
         lay.addWidget(self.pe, 2)
         self._loading = False
+        self._ready = False
         self.t.currentCellChanged.connect(lambda r, c, pr, pc: self._load_pe(r))
         self.t.itemChanged.connect(self._item_changed)
         for a in actions():
@@ -190,11 +204,19 @@ class ActionsDialog(QDialog):
             b.clicked.connect(fn)
             row.addWidget(b)
         row.addStretch(1)
-        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        bb.accepted.connect(self.accept)
+        self.saved = QLabel("")
+        self.saved.setStyleSheet("color: gray;")
+        row.addWidget(self.saved)
+        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         bb.rejected.connect(self.reject)
         row.addWidget(bb)
         lay.addLayout(row)
+        # แก้/วางแล้วบันทึกเอง ไม่ต้องกดยืนยัน
+        from aqt.qt import QTimer
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.timeout.connect(self._save_now)
+        self._ready = True
 
     def _row(self, a, at=None):
         r = self.t.rowCount() if at is None else at
@@ -203,7 +225,9 @@ class ActionsDialog(QDialog):
             self.t.setItem(r, c, QTableWidgetItem(a.get(k, "")))
         box = QCheckBox()
         box.setChecked(bool(a.get("copy")))
+        box.toggled.connect(lambda _=False: self._autosave())
         self.t.setCellWidget(r, 3, box)
+        self._autosave()
 
     def _load_pe(self, r):
         self._loading = True
@@ -229,6 +253,7 @@ class ActionsDialog(QDialog):
         self._loading = False
 
     def _item_changed(self, it):
+        self._autosave()
         # แก้ในตารางตรง ๆ → อัปเดตกล่องใหญ่ด้วย
         if not self._loading and it.column() in (0, 2) and it.row() == self.t.currentRow():
             self._load_pe(it.row())
@@ -240,13 +265,14 @@ class ActionsDialog(QDialog):
                 "copy": self.t.cellWidget(r, 3).isChecked()}
 
     def _add_row(self):
-        self._row({"label": "✨ ใหม่", "url": "", "prompt": "{text}"})
+        self._row({"label": "✨ ใหม่", "url": "", "prompt": ""})
         self.t.setCurrentCell(self.t.rowCount() - 1, 0)
 
     def _del(self):
         r = self.t.currentRow()
         if r >= 0:
             self.t.removeRow(r)
+            self._autosave()
 
     def _move(self, d):
         r = self.t.currentRow()
@@ -257,19 +283,30 @@ class ActionsDialog(QDialog):
         self.t.removeRow(r)
         self._row(a, n)
         self.t.setCurrentCell(n, 0)
+        self._autosave()
 
     def _reset(self):
         self.t.setRowCount(0)
         for a in DEFAULTS:
             self._row(dict(a))
 
-    def accept(self):
+    def _autosave(self):
+        if getattr(self, "_ready", False):
+            self._timer.start(300)
+
+    def _save_now(self):
+        if not getattr(self, "_ready", False):
+            return
         c = cfg()
         c[CFG] = [self._get(r) for r in range(self.t.rowCount())]
         mw.addonManager.writeConfig(ADDON, c)
-        super().accept()
-        tooltip("บันทึกเมนูคลิกขวาแล้ว")
+        self.saved.setText("บันทึกแล้ว ✓")
 
+    def done(self, r):
+        if getattr(self, "_ready", False) and self._timer.isActive():
+            self._timer.stop()
+            self._save_now()                 # ปิดหน้าต่าง = บันทึกตัวที่ค้างอยู่ด้วย
+        super().done(r)
 
 def open_dialog(parent=None):
     ActionsDialog(parent).exec()
