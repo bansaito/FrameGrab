@@ -98,6 +98,42 @@ def _on_editor_menu(editor_webview, menu):
 
 # ---------------------------------------------------------------- หน้าแก้เมนู
 
+def _clip_text():
+    md = QApplication.clipboard().mimeData()
+    if md is None:
+        return ""
+    if md.hasText():
+        return md.text()
+    if md.hasHtml():
+        import re as _re
+        import html as _h
+        return _h.unescape(_re.sub(r"<[^>]+>", "", md.html()))
+    return ""
+
+
+class _PasteEdit(QPlainTextEdit):
+    """กล่องข้อความที่ ⌘V / Ctrl+V วางได้แน่ ๆ (กันคีย์ลัดอื่นแย่ง)"""
+
+    def event(self, ev):
+        from aqt.qt import QEvent, QKeySequence
+        if ev.type() == QEvent.Type.ShortcutOverride and ev.matches(QKeySequence.StandardKey.Paste):
+            ev.accept()
+            return True
+        return super().event(ev)
+
+    def keyPressEvent(self, ev):
+        from aqt.qt import QKeySequence
+        if ev.matches(QKeySequence.StandardKey.Paste):
+            self.paste_clip()
+            return
+        super().keyPressEvent(ev)
+
+    def paste_clip(self):
+        t = _clip_text()
+        if t:
+            self.insertPlainText(t)
+            self.setFocus()
+
 class ActionsDialog(QDialog):
     COLS = ("ชื่อในเมนู", "ลิงก์ (ใส่ {prompt})", "prompt (ใส่ {text})", "คัดลอก")
 
@@ -129,8 +165,12 @@ class ActionsDialog(QDialog):
         ins.setToolTip("ใส่ตำแหน่งของข้อความที่คลุมดำ")
         ins.clicked.connect(lambda: self.pe.insertPlainText("{text}"))
         head.addWidget(ins)
+        pst = QPushButton("📋 วาง")
+        pst.setToolTip("วางข้อความจากคลิปบอร์ด (⌘V / Ctrl+V ก็ได้)")
+        pst.clicked.connect(lambda: self.pe.paste_clip())
+        head.addWidget(pst)
         lay.addLayout(head)
-        self.pe = QPlainTextEdit()
+        self.pe = _PasteEdit()
         self.pe.setPlaceholderText("เช่น {text}\n\nสร้างภาพประกอบเรื่องข้างบนนี้ ให้จำง่าย")
         self.pe.textChanged.connect(self._pe_changed)
         lay.addWidget(self.pe, 2)
