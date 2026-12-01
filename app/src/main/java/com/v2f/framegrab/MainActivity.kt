@@ -171,17 +171,34 @@ class MainActivity : Activity() {
         gSave.addView(box("ภาพวาบตอนบันทึก", Prefs.saveAnim(this)) { Prefs.setSaveAnim(this, it) }, gap(4f))
         // แอนิเมชัน ✓ มุมขวาบนของภาพ: เลือกได้แบบเดียว
         gSave.addView(label("แอนิเมชัน ✓ มุมภาพ ตอนบันทึกเสร็จ", 14f, Color.WHITE), gap(12f))
-        val rgA = android.widget.RadioGroup(this)
-        val curA = Prefs.checkAnim(this)
-        for ((id, name) in CheckBadge.STYLES) {
-            val rb = android.widget.RadioButton(this).apply {
-                this.id = View.generateViewId(); text = name; setTextColor(Color.WHITE); tag = id
-            }
-            rgA.addView(rb)
-            if (id == curA) rgA.check(rb.id)
+        gSave.addView(note("แตะแต่ละแบบเพื่อเลือก และดูตัวอย่างทางขวา"), gap(0f))
+        val animRows = ArrayList<Pair<android.widget.RadioButton, CheckBadge>>()
+        fun preview(b: CheckBadge, style: String) {
+            // จำลองจริง: หมุนฟ้า (กำลังบันทึก) 0.7 วิ แล้วเล่นแอนิเมชันตอนเสร็จ
+            b.busy = true
+            b.postDelayed({ b.busy = false; b.play(style) }, 700)
         }
-        rgA.setOnCheckedChangeListener { g, cid -> (g.findViewById<View>(cid)?.tag as? String)?.let { Prefs.setCheckAnim(this, it) } }
-        gSave.addView(rgA, gap(2f))
+        for ((id, name) in CheckBadge.STYLES) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            val rb = android.widget.RadioButton(this).apply {
+                text = name; setTextColor(Color.WHITE); isChecked = id == Prefs.checkAnim(this@MainActivity)
+            }
+            val pv = CheckBadge(this).apply {
+                background = GradientDrawable().apply { setColor(0xFF2A2D3A.toInt()); cornerRadius = dp(10f).toFloat() }
+            }
+            row.addView(rb, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(pv, LinearLayout.LayoutParams(dp(64f), dp(48f)))
+            val pick = {
+                Prefs.setCheckAnim(this, id)
+                for ((r, _) in animRows) r.isChecked = r === rb
+                preview(pv, id)
+            }
+            rb.setOnClickListener { pick() }
+            row.setOnClickListener { pick() }
+            pv.setOnClickListener { pick() }
+            animRows.add(rb to pv)
+            gSave.addView(row, gap(4f))
+        }
         gSave.addView(box("จับภาพนี้ แล้วบันทึกลงแกลเลอรีอัตโนมัติ", Prefs.autoSaveSingle(this)) { Prefs.setAutoSaveSingle(this, it) }, gap(4f))
 
         // --- ปุ่มลอย ---
