@@ -77,11 +77,12 @@ def _visible_ids():
                         allowed.add(did)
                         break
                     p = info.get(p, (None, 0))[0]
+    keep_all = on("decks_keep_unhidden")
     show = set()
     for did, (_parent, n) in info.items():
         if allowed is not None and did not in allowed:
             continue
-        if hide_empty and n <= 0:
+        if hide_empty and n <= 0 and not keep_all:
             continue
         show.add(did)
     hidden_manual = set(_manual())

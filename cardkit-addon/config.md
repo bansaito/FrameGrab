@@ -80,6 +80,8 @@
 
 **decks_hide_empty** – หน้า Decks ซ่อน deck ที่ไม่มีการ์ดวันนี้ (มีปุ่ม "แสดงทั้งหมด" ท้ายตาราง) (true/false)
 
+**decks_keep_unhidden_empty** – deck ที่ไม่ได้กดซ่อนเอง แสดงเสมอแม้ไม่มีการ์ด (false = ซ่อน deck ที่เป็น 0 ด้วย) (true/false)
+
 **decks_rounds_only** – หน้า Decks แสดงเฉพาะ deck ในชุด Rounds (true/false)
 
 **auto_start_countdown** – เปิด Anki: แถว deck ในชุด Rounds ที่การ์ดเยอะสุดมีเส้นขอบวิ่ง 3 วิ แล้วเข้าท่องเอง · กดอะไรก็ได้ = ยกเลิก (true/false)

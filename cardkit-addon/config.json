@@ -36,6 +36,7 @@
     "decks_keep_scroll": true,
     "word_card_split": true,
     "decks_hide_empty": true,
+    "decks_keep_unhidden_empty": true,
     "decks_rounds_only": false,
     "auto_start_countdown": true,
     "auto_next_deck": true,
