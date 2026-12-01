@@ -128,21 +128,48 @@ def _clip_text():
 
 
 class _PasteEdit(QPlainTextEdit):
-    """กล่องข้อความที่ ⌘V / Ctrl+V วางได้แน่ ๆ (กันคีย์ลัดอื่นแย่ง)"""
+    """กล่องข้อความที่ ⌘V / Ctrl+V (และ ⌘C ⌘X ⌘A ⌘Z) ใช้ได้แน่ ๆ แม้แป้นเป็นภาษาไทย
+    (Maccy / ตัวจัดการคลิปบอร์ดอื่นวางด้วยการส่ง ⌘V → ตอนแป้นไทยปุ่มนี้คือ "อ")"""
+
+    def _cmd(self, ev):
+        from aqt.qt import QKeySequence, Qt
+        if ev.matches(QKeySequence.StandardKey.Paste):
+            return "V"
+        mods = ev.modifiers()
+        if not (mods & Qt.KeyboardModifier.ControlModifier) or (mods & Qt.KeyboardModifier.AltModifier):
+            return None
+        try:
+            from . import keymap
+            k = keymap.latin(ev)
+        except Exception:
+            k = None
+        if not k:
+            t = ev.text() or ""
+            k = t.upper() if len(t) == 1 and t.isascii() else None
+        return k if k in ("V", "C", "X", "A", "Z") else None
 
     def event(self, ev):
-        from aqt.qt import QEvent, QKeySequence
-        if ev.type() == QEvent.Type.ShortcutOverride and ev.matches(QKeySequence.StandardKey.Paste):
-            ev.accept()
+        from aqt.qt import QEvent
+        if ev.type() == QEvent.Type.ShortcutOverride and self._cmd(ev):
+            ev.accept()                         # กันคีย์ลัดอื่นแย่ง
             return True
         return super().event(ev)
 
     def keyPressEvent(self, ev):
-        from aqt.qt import QKeySequence
-        if ev.matches(QKeySequence.StandardKey.Paste):
+        from aqt.qt import Qt
+        k = self._cmd(ev)
+        if k == "V":
             self.paste_clip()
-            return
-        super().keyPressEvent(ev)
+        elif k == "C":
+            self.copy()
+        elif k == "X":
+            self.cut()
+        elif k == "A":
+            self.selectAll()
+        elif k == "Z":
+            self.redo() if ev.modifiers() & Qt.KeyboardModifier.ShiftModifier else self.undo()
+        else:
+            super().keyPressEvent(ev)
 
     def paste_clip(self):
         t = _clip_text()
