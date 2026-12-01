@@ -203,9 +203,28 @@ class MainActivity : Activity() {
             if (Cropper.refFile(this).isFile) startActivity(Intent(this, CropActivity::class.java))
             else Toast.makeText(this, "เปิดแอปวิดีโอก่อน แล้วแตะปุ่มลอย → กรอบ → กำหนดเอง", Toast.LENGTH_LONG).show()
         }, gap(8f))
-        gCrop.addView(box("หลังลากกรอบเอง ค้างกรอบไว้จนเลื่อนคลิปใหม่ + ตัดขอบดำให้พอดี (ปิด = กลับไปตามวิดีโอเองใน 5 วิ)", Prefs.dragHold(this)) {
-            Prefs.setDragHold(this, it)
-        }, gap(4f))
+        // โหมดกรอบอัตโนมัติ: เลือกได้อย่างใดอย่างหนึ่ง
+        gCrop.addView(label("โหมดกรอบอัตโนมัติ", 14f, Color.WHITE), gap(12f))
+        val quietBox = box("ย้ายเงียบ ๆ: ไม่สว่างขึ้นตอนกรอบย้าย + เลื่อนนุ่มแทนกระโดด", Prefs.guideQuiet(this)) { Prefs.setGuideQuiet(this, it) }
+        val steadyBox = box("รอให้นิ่งก่อนย้าย: ย้ายเมื่อตำแหน่งนิ่ง 0.5 วิ, ขยับไม่ถึง 5% ไม่ย้าย", Prefs.guideSteady(this)) { Prefs.setGuideSteady(this, it) }
+        val newSubs = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(28f), 0, 0, 0) }
+        newSubs.addView(quietBox); newSubs.addView(steadyBox)
+        fun subsEnabled(on: Boolean) { for (v in listOf(quietBox, steadyBox)) { v.isEnabled = on; v.alpha = if (on) 1f else 0.4f } }
+        val rg = android.widget.RadioGroup(this)
+        val rOld = android.widget.RadioButton(this).apply {
+            id = View.generateViewId(); setTextColor(Color.WHITE)
+            text = "แบบเก่า: ลากกรอบเองแล้วค้างไว้จนเลื่อนคลิปใหม่ + ตัดขอบดำให้พอดี"
+        }
+        val rNew = android.widget.RadioButton(this).apply {
+            id = View.generateViewId(); setTextColor(Color.WHITE)
+            text = "แบบใหม่: กรอบตามวิดีโอตลอด ลากเองแล้วกลับมาตามใน 5 วิ"
+        }
+        rg.addView(rOld); rg.addView(rNew)
+        rg.check(if (Prefs.dragHold(this)) rOld.id else rNew.id)
+        subsEnabled(!Prefs.dragHold(this))
+        rg.setOnCheckedChangeListener { _, id -> val old = id == rOld.id; Prefs.setDragHold(this, old); subsEnabled(!old) }
+        gCrop.addView(rg, gap(2f))
+        gCrop.addView(newSubs)
         gCrop.addView(note("ตัดได้เฉพาะส่วนที่อยู่นอกวิดีโอ (แถบสถานะ, แถบเมนูล่าง, ขอบดำ) ปุ่มหรือตัวหนังสือที่แอปวาดทับบนวิดีโอตัดออกไม่ได้"), gap(4f))
 
         // --- อัดต่อเนื่อง ---

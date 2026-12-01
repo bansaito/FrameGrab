@@ -52,6 +52,13 @@ object Prefs {
     fun dragHold(c: Context): Boolean = sp(c).getBoolean("dragHold", true)
     fun setDragHold(c: Context, v: Boolean) = sp(c).edit().putBoolean("dragHold", v).apply()
 
+    /** แบบใหม่: กรอบย้ายเงียบ ๆ (ไม่สว่างขึ้น + เลื่อนนุ่ม) */
+    fun guideQuiet(c: Context): Boolean = sp(c).getBoolean("guideQuiet", true)
+    fun setGuideQuiet(c: Context, v: Boolean) = sp(c).edit().putBoolean("guideQuiet", v).apply()
+    /** แบบใหม่: รอให้ตำแหน่งนิ่ง ~0.5 วิ ก่อนย้ายกรอบ และไม่ย้ายถ้าต่างกันไม่ถึง 5% */
+    fun guideSteady(c: Context): Boolean = sp(c).getBoolean("guideSteady", false)
+    fun setGuideSteady(c: Context, v: Boolean) = sp(c).edit().putBoolean("guideSteady", v).apply()
+
     /** ป้ายเล็กกลางล่าง "บันทึกภาพที่ N แล้ว" (1 วิ) */
     fun saveNotice(c: Context): Boolean = sp(c).getBoolean("saveNotice", true)
     fun setSaveNotice(c: Context, v: Boolean) = sp(c).edit().putBoolean("saveNotice", v).apply()

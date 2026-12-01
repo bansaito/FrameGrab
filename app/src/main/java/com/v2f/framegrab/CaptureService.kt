@@ -1181,6 +1181,15 @@ class CaptureService : Service() {
         }
         // ขยับนิดเดียว (≤3% ของจอ) ไม่ต้องย้ายกรอบ
         if (!changed(show, lastDetected) && !(locked && samples.size == 3)) return
+        // แบบใหม่ + รอให้นิ่ง: ต่างไม่ถึง 5% = ไม่ย้าย, ต้องได้ตำแหน่งเดิมต่อกัน ≥0.5 วิ ก่อนย้าย
+        if (!Prefs.dragHold(this) && Prefs.guideSteady(this) && overrideRect == null) {
+            if (lastDetected != null && !changedBy(show, lastDetected, 0.05f)) return
+            val now = SystemClock.uptimeMillis()
+            val p = pendRect
+            if (p == null || changedBy(show, p, 0.02f)) { pendRect = show; pendAt = now; return }
+            if (now - pendAt < 500) return
+            pendRect = null
+        }
         lastDetected = show
         postGuide(overrideRect ?: show, preset)
     }
@@ -1215,9 +1224,29 @@ class CaptureService : Service() {
     private fun postGuide(rect: android.graphics.RectF?, preset: String) {
         main.post {
             if (draggingGuide) return@post
-            wakeGuide()   // กรอบเพิ่งย้าย: ชัดขึ้นให้เห็นแป๊บหนึ่งแล้วจางลง
+            // แบบใหม่ + ย้ายเงียบ: ไม่สว่างขึ้น และเลื่อนนุ่ม ๆ 0.2 วิ แทนกระโดด
+            val quiet = !Prefs.dragHold(this) && Prefs.guideQuiet(this)
+            if (!quiet) wakeGuide()   // กรอบเพิ่งย้าย: ชัดขึ้นให้เห็นแป๊บหนึ่งแล้วจางลง
+            guideAnim?.cancel(); guideAnim = null
             guide?.let { g ->
-                g.rect = rect
+                val from = g.rect
+                if (quiet && from != null && rect != null && g.visibility == View.VISIBLE) {
+                    val a0 = android.graphics.RectF(from); val a1 = android.graphics.RectF(rect)
+                    guideAnim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+                        duration = 200
+                        interpolator = android.view.animation.DecelerateInterpolator()
+                        addUpdateListener { va ->
+                            if (draggingGuide) { cancel(); return@addUpdateListener }
+                            val t = va.animatedValue as Float
+                            g.rect = android.graphics.RectF(
+                                a0.left + (a1.left - a0.left) * t, a0.top + (a1.top - a0.top) * t,
+                                a0.right + (a1.right - a0.right) * t, a0.bottom + (a1.bottom - a0.bottom) * t)
+                            g.invalidate(); syncHandles()
+                        }
+                        start()
+                    }
+                }
+                g.rect = if (guideAnim != null) g.rect else rect
                 g.label = rect?.let { Cropper.ratioName(it.width().roundToInt(), it.height().roundToInt()) }
                     ?: Cropper.presetLabel(this, preset)
                 g.invalidate()
@@ -1249,6 +1278,15 @@ class CaptureService : Service() {
     }
 
     /** กรอบสองอันต่างกันพอจะนับว่า "เปลี่ยนวิดีโอ" ไหม (ขอบขยับเกิน 3% ของจอ) */
+    private var guideAnim: android.animation.ValueAnimator? = null
+    @Volatile private var pendRect: android.graphics.RectF? = null
+    @Volatile private var pendAt = 0L
+    private fun changedBy(a: android.graphics.RectF?, b: android.graphics.RectF?, f: Float): Boolean {
+        if (a == null || b == null) return a != b
+        val tx = screenW * f; val ty = screenH * f
+        return abs(a.left - b.left) > tx || abs(a.right - b.right) > tx || abs(a.top - b.top) > ty || abs(a.bottom - b.bottom) > ty
+    }
+
     private fun changed(a: android.graphics.RectF?, b: android.graphics.RectF?): Boolean {
         if (a == null || b == null) return a != b
         val tx = screenW * 0.03f; val ty = screenH * 0.03f
