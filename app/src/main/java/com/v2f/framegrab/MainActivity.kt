@@ -236,7 +236,7 @@ class MainActivity : Activity() {
         // โหมดกรอบอัตโนมัติ: เลือกได้อย่างใดอย่างหนึ่ง
         gCrop.addView(label("โหมดกรอบอัตโนมัติ", 14f, Color.WHITE), gap(12f))
         val quietBox = box("ย้ายเงียบ ๆ: ไม่สว่างขึ้นตอนกรอบย้าย + เลื่อนนุ่มแทนกระโดด", Prefs.guideQuiet(this)) { Prefs.setGuideQuiet(this, it) }
-        val steadyBox = box("รอให้นิ่งก่อนย้าย: ย้ายเมื่อตำแหน่งนิ่ง 0.5 วิ, ขยับไม่ถึง 5% ไม่ย้าย", Prefs.guideSteady(this)) { Prefs.setGuideSteady(this, it) }
+        val steadyBox = box("รอให้นิ่งก่อนย้าย: เลื่อนคลิปใหม่ย้ายทันที, ในคลิปเดิมขยับไม่ถึง 5% ไม่ย้าย", Prefs.guideSteady(this)) { Prefs.setGuideSteady(this, it) }
         val newSubs = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(28f), 0, 0, 0) }
         newSubs.addView(quietBox); newSubs.addView(steadyBox)
         fun subsEnabled(on: Boolean) { for (v in listOf(quietBox, steadyBox)) { v.isEnabled = on; v.alpha = if (on) 1f else 0.4f } }

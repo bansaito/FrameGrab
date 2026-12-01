@@ -1181,13 +1181,17 @@ class CaptureService : Service() {
         }
         // ขยับนิดเดียว (≤3% ของจอ) ไม่ต้องย้ายกรอบ
         if (!changed(show, lastDetected) && !(locked && samples.size == 3)) return
-        // แบบใหม่ + รอให้นิ่ง: ต่างไม่ถึง 5% = ไม่ย้าย, ต้องได้ตำแหน่งเดิมต่อกัน ≥0.5 วิ ก่อนย้าย
+        // แบบใหม่ + รอให้นิ่ง (เร็วเท่าเดิม):
+        // เลื่อนคลิปใหม่/ครั้งแรก = ย้ายทันที, ตอนล็อก = ย้ายตามค่ากลาง (ให้ตรงกับที่ตัดจริง)
+        // ระหว่างคลิปเดิม: ต่างไม่ถึง 5% = ไม่ย้าย, ต่างมากต้องตรวจได้ตรงกัน 2 รอบติดก่อนย้าย
         if (!Prefs.dragHold(this) && Prefs.guideSteady(this) && overrideRect == null) {
-            if (lastDetected != null && !changedBy(show, lastDetected, 0.05f)) return
-            val now = SystemClock.uptimeMillis()
-            val p = pendRect
-            if (p == null || changedBy(show, p, 0.02f)) { pendRect = show; pendAt = now; return }
-            if (now - pendAt < 500) return
+            val fresh = jump || lastDetected == null
+            val lockNow = locked && samples.size == 3
+            if (!fresh && !lockNow) {
+                if (!changedBy(show, lastDetected, 0.05f)) return
+                val p = pendRect
+                if (p == null || changedBy(show, p, 0.02f)) { pendRect = show; return }
+            }
             pendRect = null
         }
         lastDetected = show
@@ -1280,7 +1284,6 @@ class CaptureService : Service() {
     /** กรอบสองอันต่างกันพอจะนับว่า "เปลี่ยนวิดีโอ" ไหม (ขอบขยับเกิน 3% ของจอ) */
     private var guideAnim: android.animation.ValueAnimator? = null
     @Volatile private var pendRect: android.graphics.RectF? = null
-    @Volatile private var pendAt = 0L
     private fun changedBy(a: android.graphics.RectF?, b: android.graphics.RectF?, f: Float): Boolean {
         if (a == null || b == null) return a != b
         val tx = screenW * f; val ty = screenH * f
