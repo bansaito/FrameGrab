@@ -48,6 +48,10 @@ object Prefs {
     fun saveMarks(c: Context): Boolean = sp(c).getBoolean("saveMarks", true)
     fun setSaveMarks(c: Context, v: Boolean) = sp(c).edit().putBoolean("saveMarks", v).apply()
     /** สั่นต่างกันตามผลการบันทึก (ปิดเป็นค่าเริ่มต้น) */
+    /** หลังลากกรอบเอง (โหมดอัตโนมัติ/สัดส่วน): true = แบบเก่า ค้างกรอบจนเปลี่ยนคลิป + ตัดขอบดำให้, false = กลับไปตามวิดีโอใน 5 วิ */
+    fun dragHold(c: Context): Boolean = sp(c).getBoolean("dragHold", true)
+    fun setDragHold(c: Context, v: Boolean) = sp(c).edit().putBoolean("dragHold", v).apply()
+
     /** ป้ายเล็กกลางล่าง "บันทึกภาพที่ N แล้ว" (1 วิ) */
     fun saveNotice(c: Context): Boolean = sp(c).getBoolean("saveNotice", true)
     fun setSaveNotice(c: Context, v: Boolean) = sp(c).edit().putBoolean("saveNotice", v).apply()

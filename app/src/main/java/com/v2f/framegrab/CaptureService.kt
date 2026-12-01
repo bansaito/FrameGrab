@@ -1153,8 +1153,11 @@ class CaptureService : Service() {
         val t = thumb(bmp); val o = prevThumb; prevThumb = t
         val jump = o != null && t.indices.sumOf { kotlin.math.abs(t[it] - o[it]) } / t.size >= 30
         if (overrideRect != null) {
-            // ลากกรอบเอง: หยุดจับอัตโนมัติ 5 วิ แล้วกลับไปตามวิดีโอเอง
-            if (SystemClock.uptimeMillis() - overrideAt < 5000) return
+            // ลากกรอบเอง: แบบเก่า = ค้างอย่างน้อย 5 วิ และรอจนขึ้นคลิป/สตอรี่ใหม่, แบบใหม่ = 5 วิแล้วกลับไปตามวิดีโอ
+            if (Prefs.dragHold(this)) {
+                if (jump) jumpAfterDrag = true
+                if (!jumpAfterDrag || SystemClock.uptimeMillis() - overrideAt < 5000) return
+            } else if (SystemClock.uptimeMillis() - overrideAt < 5000) return
             overrideRect = null; resetLock()
         } else if (locked) {
             // ล็อกแล้ว: ไม่ขยับตามทุกรอบ แต่ถ้าตรวจได้ตรงกันอีก 3 รอบว่ากรอบผิด
@@ -1503,6 +1506,9 @@ class CaptureService : Service() {
                     // อัตโนมัติ/สัดส่วน: ปรับชั่วคราวเฉพาะวิดีโอนี้ เลื่อนไปวิดีโอใหม่แล้วกรอบจะตามวิดีโอเอง
                     overrideAt = SystemClock.uptimeMillis(); jumpAfterDrag = false
                     overrideRect = android.graphics.RectF(r)
+                    // แบบเก่า: 1.5 วิหลังปล่อยนิ้ว ตัดขอบดำในกรอบที่ลากให้พอดีภาพ 1 ครั้ง
+                    main.removeCallbacks(refineDrag)
+                    if (Prefs.dragHold(this)) main.postDelayed(refineDrag, 1500)
                 }
                 g.showRatio = false
                 g.bigCorners = false

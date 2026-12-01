@@ -195,7 +195,7 @@ class MainActivity : Activity() {
             { Prefs.holdShot(this) }, { Prefs.setHoldShot(this, it) }), gap(4f))
 
         // --- กรอบที่เก็บ ---
-        val gCrop = group(col, "กรอบที่เก็บ", "สัดส่วนกรอบ, แสดงกรอบบนจอ, ตั้งกรอบเอง")
+        val gCrop = group(col, "กรอบที่เก็บ", "สัดส่วนกรอบ, กรอบอัตโนมัติ, ตั้งกรอบเอง")
         cropBtn = button("", 0xFF2A2D3A.toInt()) { choosePreset() }
         gCrop.addView(cropBtn, gap(6f))
         gCrop.addView(box("แสดงกรอบบนจอ (ซ่อนเองตอนจับภาพ ไม่ติดในภาพ)", Prefs.showGuide(this)) { Prefs.setShowGuide(this, it) }, gap(4f))
@@ -203,6 +203,9 @@ class MainActivity : Activity() {
             if (Cropper.refFile(this).isFile) startActivity(Intent(this, CropActivity::class.java))
             else Toast.makeText(this, "เปิดแอปวิดีโอก่อน แล้วแตะปุ่มลอย → กรอบ → กำหนดเอง", Toast.LENGTH_LONG).show()
         }, gap(8f))
+        gCrop.addView(box("หลังลากกรอบเอง ค้างกรอบไว้จนเลื่อนคลิปใหม่ + ตัดขอบดำให้พอดี (ปิด = กลับไปตามวิดีโอเองใน 5 วิ)", Prefs.dragHold(this)) {
+            Prefs.setDragHold(this, it)
+        }, gap(4f))
         gCrop.addView(note("ตัดได้เฉพาะส่วนที่อยู่นอกวิดีโอ (แถบสถานะ, แถบเมนูล่าง, ขอบดำ) ปุ่มหรือตัวหนังสือที่แอปวาดทับบนวิดีโอตัดออกไม่ได้"), gap(4f))
 
         // --- อัดต่อเนื่อง ---
