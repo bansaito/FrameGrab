@@ -20,7 +20,8 @@ import android.view.animation.OvershootInterpolator
 class CheckBadge(c: Context) : View(c) {
     companion object {
         val STYLES = listOf(
-            "ring" to "วงหมุนปิดเป็นถูก", "draw" to "วาดเส้นถูก", "pop" to "เด้ง",
+            "draw" to "วาดเส้นถูก", "drawRipple" to "วาดเส้นถูก + คลื่นวงรอบ", "ripple" to "คลื่นวงรอบ",
+            "ring" to "วงหมุนปิดเป็นถูก", "pop" to "เด้ง",
             "ripple" to "คลื่นวงรอบ", "fade" to "ค่อย ๆ ปรากฏ", "none" to "ไม่มีแอนิเมชัน"
         )
         private const val GREEN = 0xFF34A853.toInt()
@@ -71,6 +72,11 @@ class CheckBadge(c: Context) : View(c) {
             }
             "draw" -> anim(380) { t -> green = (t / 0.3f).coerceAtMost(1f); check = ((t - 0.25f) / 0.75f).coerceIn(0f, 1f) }
             "ripple" -> anim(600) { t -> ripple = if (t >= 1f) -1f else t }
+            "drawRipple" -> anim(800) { t ->
+                // วาดเส้นถูกก่อน (0–0.45) แล้วคลื่นวงรอบขยายออก
+                green = (t / 0.17f).coerceAtMost(1f); check = ((t - 0.12f) / 0.36f).coerceIn(0f, 1f)
+                ripple = if (t < 0.45f || t >= 1f) -1f else (t - 0.45f) / 0.55f
+            }
             "fade" -> { alpha = 0f; animate().alpha(1f).setDuration(220).start() }
             "pop" -> {
                 scaleX = 0.5f; scaleY = 0.5f
