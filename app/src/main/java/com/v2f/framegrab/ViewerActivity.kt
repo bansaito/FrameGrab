@@ -528,8 +528,9 @@ class ViewerActivity : Activity() {
             if (pill && qTotal > 1) notice("กำลังบันทึก ${qTotal - qBusy}/$qTotal", long = true)
             return
         }
-        if (pill && qFail == 0) notice(if (qTotal == 1 && qLabel.isNotEmpty()) "บันทึก${qLabel}แล้ว" else "บันทึกแล้ว $qTotal ภาพ")
         saveSpin.visibility = View.GONE
+        // สำเร็จ: ปุ่มกลับเป็นปกติเลย (มี ✓ มุมภาพบอกอยู่แล้ว) — ไม่ผ่านเท่านั้นที่ขึ้นวงแดง !
+        if (qFail == 0) { saveDone.visibility = View.GONE; saveIcon.alpha = 1f; if (pill) notice(if (qTotal == 1 && qLabel.isNotEmpty()) "บันทึก${qLabel}แล้ว" else "บันทึกแล้ว $qTotal ภาพ"); return }
         saveIcon.alpha = 0f
         saveDone.visibility = View.VISIBLE
         (saveDone.background as? GradientDrawable)?.setColor(if (qFail > 0) 0xFFEA4335.toInt() else 0xFF34A853.toInt())
