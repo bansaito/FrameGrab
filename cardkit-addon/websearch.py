@@ -26,10 +26,9 @@ DEFAULTS = [
      "prompt": "", "copy": False},
     {"label": "🎨 สร้างภาพ", "url": "https://gemini.google.com/app?prompt={prompt}",
      "prompt": "สร้างภาพประกอบเรื่องข้างบนนี้ ให้จำง่าย เข้าใจทันทีที่เห็น", "copy": True},
-    # โหมดคัดลอก: ลิงก์ว่าง = ไม่เปิดเว็บ แค่คัดลอก ข้อความที่คลุมดำ + prompt ไว้วางเอง
-    {"label": "📋 คัดลอก", "url": "",
-     "prompt": "สร้างภาพประกอบเรื่องข้างบนนี้ ให้จำง่าย เข้าใจทันทีที่เห็น", "copy": True},
 ]
+_COPY_ROW = {"label": "📋 คัดลอก", "url": "",
+             "prompt": "สร้างภาพประกอบเรื่องข้างบนนี้ ให้จำง่าย เข้าใจทันทีที่เห็น", "copy": True}
 _COPY_ADDED = "context_actions_copy_added"
 _OLD_GEMINI_PROMPT = "สร้างภาพประกอบที่ช่วยให้จำเรื่องนี้ได้ง่าย เข้าใจทันทีที่เห็น: {text}"
 
@@ -39,11 +38,10 @@ def actions():
     v = c.get(CFG)
     if not isinstance(v, list):
         return [dict(d) for d in DEFAULTS]
-    if not c.get(_COPY_ADDED):       # เพิ่มบรรทัด 📋 คัดลอก ให้ครั้งเดียว (ลบทิ้งแล้วไม่กลับมา)
-        if not any(not (a.get("url") or "").strip() and a.get("copy") for a in v):
-            v.append(dict(DEFAULTS[2]))
+    if c.get(_COPY_ADDED):           # รุ่นก่อนเพิ่มบรรทัด 📋 คัดลอก ให้เอง (เข้าใจผิด) → เอาออก ถ้ายังไม่ได้แก้
+        v = [a for a in v if a != _COPY_ROW]
         c[CFG] = v
-        c[_COPY_ADDED] = True
+        c.pop(_COPY_ADDED, None)
         try:
             mw.addonManager.writeConfig(ADDON, c)
         except Exception:
@@ -293,7 +291,7 @@ class ActionsDialog(QDialog):
         if self.t.rowCount():
             self.t.setCurrentCell(0, 2)
         row = QHBoxLayout()
-        for txt, fn in (("＋ เพิ่มบรรทัด", self._add_row),
+        for txt, fn in (("＋ เพิ่มบรรทัด", self._add_row), ("⧉ คัดลอกบรรทัด", self._dup_row),
                         ("－ ลบบรรทัดที่เลือก", self._del),
                         ("↑", lambda: self._move(-1)), ("↓", lambda: self._move(1)),
                         ("คืนค่าเดิม", self._reset)):
@@ -387,6 +385,16 @@ class ActionsDialog(QDialog):
     def _add_row(self):
         self._row({"label": "✨ ใหม่", "url": "", "prompt": ""})
         self.t.setCurrentCell(self.t.rowCount() - 1, 0)
+
+    def _dup_row(self):
+        """คัดลอกบรรทัดที่เลือก (หรือบรรทัดสุดท้าย) ไปเป็นบรรทัดใหม่ข้างล่าง"""
+        r = self.t.currentRow()
+        if r < 0:
+            r = self.t.rowCount() - 1
+        if r < 0:
+            return self._add_row()
+        self._row(dict(self._get(r)), at=r + 1)
+        self.t.setCurrentCell(r + 1, 0)
 
     def _del(self):
         r = self.t.currentRow()
