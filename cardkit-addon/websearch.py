@@ -26,14 +26,28 @@ DEFAULTS = [
      "prompt": "", "copy": False},
     {"label": "🎨 สร้างภาพ", "url": "https://gemini.google.com/app?prompt={prompt}",
      "prompt": "สร้างภาพประกอบเรื่องข้างบนนี้ ให้จำง่าย เข้าใจทันทีที่เห็น", "copy": True},
+    # โหมดคัดลอก: ลิงก์ว่าง = ไม่เปิดเว็บ แค่คัดลอก ข้อความที่คลุมดำ + prompt ไว้วางเอง
+    {"label": "📋 คัดลอก", "url": "",
+     "prompt": "สร้างภาพประกอบเรื่องข้างบนนี้ ให้จำง่าย เข้าใจทันทีที่เห็น", "copy": True},
 ]
+_COPY_ADDED = "context_actions_copy_added"
 _OLD_GEMINI_PROMPT = "สร้างภาพประกอบที่ช่วยให้จำเรื่องนี้ได้ง่าย เข้าใจทันทีที่เห็น: {text}"
 
 
 def actions():
-    v = cfg().get(CFG)
+    c = cfg()
+    v = c.get(CFG)
     if not isinstance(v, list):
         return [dict(d) for d in DEFAULTS]
+    if not c.get(_COPY_ADDED):       # เพิ่มบรรทัด 📋 คัดลอก ให้ครั้งเดียว (ลบทิ้งแล้วไม่กลับมา)
+        if not any(not (a.get("url") or "").strip() and a.get("copy") for a in v):
+            v.append(dict(DEFAULTS[2]))
+        c[CFG] = v
+        c[_COPY_ADDED] = True
+        try:
+            mw.addonManager.writeConfig(ADDON, c)
+        except Exception:
+            pass
     for a in v:                      # ของเก่า: Gemini ?q= ไม่ทำงาน → ?prompt= (ส่วนเสริม Send to Gemini อ่านได้)
         u = a.get("url") or ""
         if "gemini.google.com/app?q=" in u:
@@ -70,9 +84,8 @@ def _run(a, text):
     url = (a.get("url") or "").replace("{prompt}", quote_plus(prompt)).replace("{text}", quote_plus(text))
     if url:
         openLink(QUrl(url))
-    if a.get("copy"):
-        tooltip("คัดลอก prompt แล้ว · ถ้า Gemini ไม่เติมให้ กด Cmd/Ctrl+V วาง "
-                "(ติดตั้งส่วนเสริม Chrome \"Send to Gemini\" = เติมและส่งให้เอง)", period=3500)
+    elif not a.get("copy"):
+        QApplication.clipboard().setText(prompt)     # ไม่มีลิงก์ = คัดลอกอย่างเดียว
 
 
 def _add(menu, text):
@@ -236,7 +249,7 @@ class ActionsDialog(QDialog):
         lay = QVBoxLayout(self)
         tip = QLabel("prompt จะต่อท้ายข้อความที่คลุมดำให้เอง (ว่าง = ใช้แค่ข้อความที่คลุมดำ) · "
                      "{prompt} ในลิงก์ = ข้อความที่คลุมดำ + prompt · "
-                     "ติ๊ก \"คัดลอก\" = คัดลอก prompt ไว้ให้วางเอง (เช่น Gemini) · "
+                     "ติ๊ก \"คัดลอก\" = คัดลอก prompt ไว้ให้วางเอง · ลิงก์ว่าง = คัดลอกอย่างเดียว ไม่เปิดเว็บ · "
                      "คลิกบรรทัดแล้วแก้ prompt ในกล่องด้านล่างได้หลายบรรทัด")
         tip.setWordWrap(True)
         tip.setStyleSheet("color: gray;")
