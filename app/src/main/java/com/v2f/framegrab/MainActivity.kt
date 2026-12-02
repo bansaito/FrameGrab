@@ -175,6 +175,11 @@ class MainActivity : Activity() {
         val animRows = ArrayList<Pair<android.widget.RadioButton, CheckBadge>>()
         fun preview(b: CheckBadge, style: String) {
             // จำลองจริง: หมุนฟ้า (กำลังบันทึก) 0.7 วิ แล้วเล่นแอนิเมชันตอนเสร็จ
+            if (style == "none") {
+                b.visibility = View.INVISIBLE
+                b.postDelayed({ b.visibility = View.VISIBLE; b.play(style) }, 700)
+                return
+            }
             b.busy = true
             b.postDelayed({ b.busy = false; b.play(style) }, 700)
         }

@@ -22,7 +22,7 @@ class CheckBadge(c: Context) : View(c) {
         val STYLES = listOf(
             "draw" to "วาดเส้นถูก", "drawRipple" to "วาดเส้นถูก + คลื่นวงรอบ", "ripple" to "คลื่นวงรอบ",
             "ring" to "วงหมุนปิดเป็นถูก", "pop" to "เด้ง",
-            "ripple" to "คลื่นวงรอบ", "fade" to "ค่อย ๆ ปรากฏ", "none" to "ไม่มีแอนิเมชัน"
+            "fade" to "ค่อย ๆ ปรากฏ", "none" to "ไม่มีแอนิเมชัน (ไม่มีวงหมุนด้วย)"
         )
         private const val GREEN = 0xFF34A853.toInt()
         private const val BLUE = 0xFF4285F4.toInt()

@@ -410,7 +410,8 @@ class ViewerActivity : Activity() {
     private fun updateSavedUi() {
         if (frames.isEmpty()) return
         val saved = isSavedNow(idx)
-        val busy = !saved && frames.getOrNull(idx)?.file?.name in pendingSet
+        // แบบ "ไม่มีแอนิเมชัน" = ไม่มีวงหมุนตอนกำลังบันทึกด้วย (✓ โผล่ทีเดียวตอนเสร็จ)
+        val busy = !saved && frames.getOrNull(idx)?.file?.name in pendingSet && Prefs.checkAnim(this) != "none"
         count.text = "${idx + 1} / ${frames.size}"
         badge.busy = busy
         badge.visibility = if (saved || busy) View.VISIBLE else View.GONE
