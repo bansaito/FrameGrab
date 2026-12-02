@@ -518,27 +518,18 @@ class ViewerActivity : Activity() {
     }
 
     private fun qRender() {
+        // ปุ่มบันทึกไม่มีแอนิเมชันหรือเปลี่ยนหน้าตาเลย — สถานะดูที่ ✓ มุมภาพ / ตัวเลขบนปุ่ม / ป้ายกลางล่าง
         main.removeCallbacks(restoreBtn)
+        saveSpin.visibility = View.GONE; saveDone.visibility = View.GONE; saveIcon.alpha = 1f
         saveCount.text = qBusy.toString()
         saveCount.visibility = if (qBusy > 1) View.VISIBLE else View.GONE
-        // ป้ายเล็กกลางล่าง (ปิดได้ในตั้งค่า)
-        val pill = Prefs.saveNotice(this)
+        val pill = Prefs.saveNotice(this)   // ป้ายเล็กกลางล่าง (ปิดได้ในตั้งค่า)
         if (qBusy > 0) {
-            saveSpin.visibility = View.VISIBLE; saveDone.visibility = View.GONE; saveIcon.alpha = 0.3f
             if (pill && qTotal > 1) notice("กำลังบันทึก ${qTotal - qBusy}/$qTotal", long = true)
             return
         }
-        saveSpin.visibility = View.GONE
-        // สำเร็จ: ปุ่มกลับเป็นปกติเลย (มี ✓ มุมภาพบอกอยู่แล้ว) — ไม่ผ่านเท่านั้นที่ขึ้นวงแดง !
-        if (qFail == 0) { saveDone.visibility = View.GONE; saveIcon.alpha = 1f; if (pill) notice(if (qTotal == 1 && qLabel.isNotEmpty()) "บันทึก${qLabel}แล้ว" else "บันทึกแล้ว $qTotal ภาพ"); return }
-        saveIcon.alpha = 0f
-        saveDone.visibility = View.VISIBLE
-        (saveDone.background as? GradientDrawable)?.setColor(if (qFail > 0) 0xFFEA4335.toInt() else 0xFF34A853.toInt())
-        saveDone.text = if (qFail > 0) "!" else "✓"
-        saveDone.scaleX = 0.6f; saveDone.scaleY = 0.6f
-        saveDone.animate().scaleX(1f).scaleY(1f).setDuration(200).start()
         if (qFail > 0) notice("บันทึกไม่สำเร็จ $qFail ภาพ · กดบันทึกอีกครั้ง", long = true)
-        main.postDelayed(restoreBtn, if (qFail > 0) 2000L else 1000L)
+        else if (pill) notice(if (qTotal == 1 && qLabel.isNotEmpty()) "บันทึก${qLabel}แล้ว" else "บันทึกแล้ว $qTotal ภาพ")
     }
 
     /** เปิดภาพนี้ด้วยแอปอื่น เช่น Chrome, แกลเลอรี, Google Lens */
