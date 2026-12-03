@@ -4,7 +4,8 @@
 
 แต่ละบรรทัด: ชื่อ · ลิงก์ · prompt
   prompt   = ข้อความที่ต่อท้าย "ข้อความที่คลุมดำ" ให้เอง (ว่าง = ใช้แค่ข้อความที่คลุมดำ)
-  {prompt} = ในลิงก์: ข้อความที่คลุมดำ + prompt
+  ลิงก์    = วางลิงก์ธรรมดา (Google / Gemini หน้าไหนก็ได้) ระบบเติมข้อความให้เองเบื้องหลัง
+             เว็บอื่น: ใส่ {prompt} ตรงที่อยากให้ข้อความไปอยู่ (ไม่ใส่ = เปิดลิงก์เฉย ๆ)
   ({text} ใน prompt ยังใช้ได้ ถ้าอยากวางข้อความที่คลุมดำไว้ตรงอื่น)
   copy     = คัดลอก prompt ไว้ด้วย (เว็บที่ส่งข้อความทางลิงก์ไม่ได้ → กด Cmd/Ctrl+V วาง)
 """
@@ -22,9 +23,9 @@ from .mqa import ADDON, cfg, on
 
 CFG = "context_actions"
 DEFAULTS = [
-    {"label": "🔍 ค้นหาในเว็บ", "url": "https://www.google.com/search?q={prompt}",
+    {"label": "🔍 ค้นหาในเว็บ", "url": "https://www.google.com/search",
      "prompt": "", "copy": False},
-    {"label": "🎨 สร้างภาพ", "url": "https://gemini.google.com/app?prompt={prompt}",
+    {"label": "🎨 สร้างภาพ", "url": "https://gemini.google.com/app",
      "prompt": "สร้างภาพประกอบเรื่องข้างบนนี้ ให้จำง่าย เข้าใจทันทีที่เห็น", "copy": True},
 ]
 _COPY_ROW = {"label": "📋 คัดลอก", "url": "",
@@ -59,7 +60,49 @@ def actions():
         elif pr.startswith("{text}"):
             pr = pr[len("{text}"):].lstrip("\n :")
         a["prompt"] = pr
+        a["url"] = clean_url(a.get("url") or "")
     return v
+
+
+def _known(url):
+    """("prompt"|"q"|None) · เว็บที่รู้จัก เติมข้อความให้เองได้"""
+    from urllib.parse import urlsplit
+    try:
+        sp = urlsplit(url.strip())
+    except ValueError:
+        return None
+    host = (sp.hostname or "").lower()
+    if host == "gemini.google.com":
+        return "prompt"
+    if (host.startswith("www.google.") or host.startswith("google.")) and sp.path.rstrip("/") == "/search":
+        return "q"
+    return None
+
+
+def clean_url(url):
+    """ตัด ?prompt={prompt} / ?q={prompt} ออกจากลิงก์ที่รู้จัก (เติมให้เองเบื้องหลัง)"""
+    from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+    k = _known(url)
+    if not k or "{" not in url:
+        return url
+    sp = urlsplit(url.strip())
+    q = [(a, b) for a, b in parse_qsl(sp.query, keep_blank_values=True) if b not in ("{prompt}", "{text}")]
+    return urlunsplit((sp.scheme, sp.netloc, sp.path, urlencode(q), sp.fragment))
+
+
+def build_url(url, prompt, text):
+    from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+    url = (url or "").strip()
+    if not url:
+        return ""
+    if "{prompt}" in url or "{text}" in url:
+        return url.replace("{prompt}", quote_plus(prompt)).replace("{text}", quote_plus(text))
+    k = _known(url)
+    if not k:
+        return url
+    sp = urlsplit(url)
+    q = [(a, b) for a, b in parse_qsl(sp.query, keep_blank_values=True) if a != k] + [(k, prompt)]
+    return urlunsplit((sp.scheme, sp.netloc, sp.path, urlencode(q), sp.fragment))
 
 
 def _short(text):
@@ -79,7 +122,7 @@ def _run(a, text):
     prompt = build_prompt(a, text)
     if a.get("copy"):
         QApplication.clipboard().setText(prompt)
-    url = (a.get("url") or "").replace("{prompt}", quote_plus(prompt)).replace("{text}", quote_plus(text))
+    url = build_url(a.get("url"), prompt, text)
     if url:
         openLink(QUrl(url))
     elif not a.get("copy"):
@@ -238,7 +281,7 @@ class _PasteEdit(QPlainTextEdit):
             self.setFocus()
 
 class ActionsDialog(QDialog):
-    COLS = ("ชื่อในเมนู", "ลิงก์ (ใส่ {prompt})", "prompt (ต่อท้ายข้อความที่คลุมดำ)", "คัดลอก")
+    COLS = ("ชื่อในเมนู", "ลิงก์", "prompt (ต่อท้ายข้อความที่คลุมดำ)", "คัดลอก")
 
     def __init__(self, parent=None):
         super().__init__(parent or mw)
@@ -246,7 +289,7 @@ class ActionsDialog(QDialog):
         self.resize(920, 560)
         lay = QVBoxLayout(self)
         tip = QLabel("prompt จะต่อท้ายข้อความที่คลุมดำให้เอง (ว่าง = ใช้แค่ข้อความที่คลุมดำ) · "
-                     "{prompt} ในลิงก์ = ข้อความที่คลุมดำ + prompt · "
+                     "ลิงก์ Google / Gemini (หน้าไหนก็ได้) วางธรรมดา ระบบส่งข้อความให้เอง · "
                      "ติ๊ก \"คัดลอก\" = คัดลอก prompt ไว้ให้วางเอง · ลิงก์ว่าง = คัดลอกอย่างเดียว ไม่เปิดเว็บ · "
                      "คลิกบรรทัดแล้วแก้ prompt ในกล่องด้านล่างได้หลายบรรทัด")
         tip.setWordWrap(True)
@@ -393,7 +436,7 @@ class ActionsDialog(QDialog):
         folder = os.path.join(os.path.dirname(__file__), "gemini_ext")
         QDesktopServices.openUrl(QUrl.fromLocalFile(folder))
         QMessageBox.information(self, "ส่วนเสริม Gemini",
-            "ใช้ลิงก์แชทเดิม / Gem ได้ เช่น\nhttps://gemini.google.com/app/xxxx?prompt={prompt}\n\n"
+            "วางลิงก์แชทเดิม / Gem ในช่องลิงก์ได้เลย เช่น\nhttps://gemini.google.com/app/xxxx\n\n"
             "ติดตั้งครั้งเดียว (Edge / Chrome):\n"
             "1. เปิด edge://extensions\n2. เปิด Developer mode\n"
             "3. Load unpacked → เลือกโฟลเดอร์ gemini_ext ที่เพิ่งเปิด\n"
