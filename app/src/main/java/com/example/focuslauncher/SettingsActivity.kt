@@ -65,6 +65,11 @@ class SettingsActivity : Activity() {
             setPadding(0, dp(8), 0, dp(8))
         })
 
+        root.addView(Button(this).apply {
+            text = "เพิ่มปุ่มโฟกัสในแผงควบคุม"
+            setOnClickListener { requestTile() }
+        })
+
         a11yStatus = TextView(this).apply { textSize = 13f; setPadding(0, dp(12), 0, dp(4)) }
         root.addView(a11yStatus)
         root.addView(Button(this).apply {
@@ -158,6 +163,28 @@ class SettingsActivity : Activity() {
     }
 
     private fun pm0() = packageManager
+
+    private fun requestTile() {
+        if (android.os.Build.VERSION.SDK_INT < 33) {
+            Toast.makeText(this, "ปัดแผงควบคุมลง → แก้ไข → ลากปุ่ม \"โฟกัส\" มาวาง", Toast.LENGTH_LONG).show()
+            return
+        }
+        val sbm = getSystemService(android.app.StatusBarManager::class.java)
+        sbm.requestAddTileService(
+            ComponentName(this, FocusTileService::class.java),
+            "โฟกัส",
+            android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_focus_tile),
+            mainExecutor
+        ) { result ->
+            val msg = when (result) {
+                android.app.StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> "เพิ่มปุ่มโฟกัสแล้ว"
+                android.app.StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> "มีปุ่มโฟกัสในแผงควบคุมอยู่แล้ว"
+                android.app.StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED -> "ยังไม่ได้เพิ่ม"
+                else -> "เพิ่มอัตโนมัติไม่ได้: ปัดแผงควบคุมลง → แก้ไข → ลากปุ่ม \"โฟกัส\" มาวาง"
+            }
+            runOnUiThread { Toast.makeText(this, msg, Toast.LENGTH_LONG).show() }
+        }
+    }
 
     private fun isA11yEnabled(): Boolean {
         val enabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false

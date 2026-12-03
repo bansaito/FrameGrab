@@ -100,7 +100,7 @@
         <service
             android:name=".FocusTileService"
             android:exported="true"
-            android:icon="@drawable/ic_focus"
+            android:icon="@drawable/ic_focus_tile"
             android:label="โฟกัส"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
