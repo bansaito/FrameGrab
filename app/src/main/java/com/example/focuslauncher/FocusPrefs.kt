@@ -17,6 +17,9 @@ object FocusPrefs {
     fun dialogAtBottom(c: Context) = sp(c).getBoolean("dialog_bottom", false)
     fun setDialogAtBottom(c: Context, v: Boolean) { sp(c).edit().putBoolean("dialog_bottom", v).apply() }
 
+    fun quietAfterHome(c: Context) = sp(c).getBoolean("quiet_after_home", true)
+    fun setQuietAfterHome(c: Context, v: Boolean) { sp(c).edit().putBoolean("quiet_after_home", v).apply() }
+
     fun isFocusOn(c: Context) = sp(c).getBoolean(KEY_ON, false)
 
     fun setFocusOn(c: Context, on: Boolean) {

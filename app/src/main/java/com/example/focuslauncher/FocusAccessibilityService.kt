@@ -73,7 +73,8 @@ class FocusAccessibilityService : AccessibilityService() {
         if (System.currentTimeMillis() - until > 60_000) return false // หมดเวลานานแล้ว ไม่ได้ใช้อยู่
 
         currentPkg = null
-        quietUntil = System.currentTimeMillis() + 3_000 // พัก 3 วินาที กันเด้งช่วงเปลี่ยนหน้าจอ
+        // พัก 3 วินาที กันเด้งช่วงเปลี่ยนหน้าจอ (ปิดได้ในหน้าตั้งค่า)
+        quietUntil = if (FocusPrefs.quietAfterHome(this)) System.currentTimeMillis() + 3_000 else 0L
         performGlobalAction(GLOBAL_ACTION_HOME)
         Toast.makeText(this, "ครบ 5 นาทีแล้ว กลับไปโฟกัสกัน", Toast.LENGTH_LONG).show()
         return true

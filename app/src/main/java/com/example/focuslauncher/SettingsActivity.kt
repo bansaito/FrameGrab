@@ -102,6 +102,13 @@ class SettingsActivity : Activity() {
             setPadding(0, dp(4), 0, dp(8))
         })
 
+        root.addView(Switch(this).apply {
+            text = "พัก 3 วินาทีหลังพากลับหน้าโฮม"; textSize = 15f
+            isChecked = FocusPrefs.quietAfterHome(this@SettingsActivity)
+            setOnCheckedChangeListener { _, on -> FocusPrefs.setQuietAfterHome(this@SettingsActivity, on) }
+            setPadding(0, dp(4), 0, dp(8))
+        })
+
         root.addView(Button(this).apply {
             text = "เพิ่มปุ่มโฟกัสในแผงควบคุม"
             setOnClickListener { requestTile() }
