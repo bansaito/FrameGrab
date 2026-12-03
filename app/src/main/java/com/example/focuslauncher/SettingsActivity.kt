@@ -66,8 +66,13 @@ class SettingsActivity : Activity() {
             text = "เปิดการตรวจจับแอป (การช่วยเหลือพิเศษ)"
             setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         })
+        root.addView(TextView(this).apply {
+            text = "ใช้กับหน้าโฮม Xiaomi เดิม: กด \"วางไอคอน\" ข้างแอปที่ต้องการ แล้วเอาไอคอนตัวจริงออกจากหน้าโฮม " +
+                "ไอคอนใหม่จะเป็นสีเทาตอนเปิดโฟกัส และถามก่อนเปิดแอป"
+            textSize = 13f; setPadding(0, dp(16), 0, dp(4))
+        })
         root.addView(Button(this).apply {
-            text = "ตั้งเป็นหน้าโฮมหลัก"
+            text = "หรือ ใช้ Focus Launcher เป็นหน้าโฮม"
             setOnClickListener { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) }
         })
 
@@ -98,6 +103,17 @@ class SettingsActivity : Activity() {
                 val cb = CheckBox(this).apply {
                     isChecked = pkg in selected
                     setOnCheckedChangeListener { _, c -> FocusPrefs.setDistracting(this@SettingsActivity, pkg, c) }
+                }
+                if (ShortcutHelper.isSupported(this)) {
+                    row.addView(Button(this).apply {
+                        text = if (ShortcutHelper.isPinned(this@SettingsActivity, pkg)) "วางแล้ว" else "วางไอคอน"
+                        textSize = 12f
+                        setOnClickListener {
+                            if (pkg !in FocusPrefs.distracting(this@SettingsActivity)) cb.isChecked = true
+                            ShortcutHelper.requestPin(this@SettingsActivity, pkg)
+                            text = "วางแล้ว"
+                        }
+                    })
                 }
                 row.addView(cb)
                 row.setOnClickListener { cb.toggle() }

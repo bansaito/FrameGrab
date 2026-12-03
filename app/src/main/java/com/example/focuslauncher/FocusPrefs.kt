@@ -21,6 +21,7 @@ object FocusPrefs {
         // เปิด/ปิดใหม่ทุกครั้งให้ล้างเวลาผ่อนผันเก่า
         sp(c).all.keys.filter { it.startsWith(GRACE_PREFIX) }.forEach { e.remove(it) }
         e.apply()
+        ShortcutHelper.refresh(c)
     }
 
     fun distracting(c: Context): Set<String> =
@@ -29,7 +30,8 @@ object FocusPrefs {
     fun setDistracting(c: Context, pkg: String, selected: Boolean) {
         val set = distracting(c).toMutableSet()
         if (selected) set.add(pkg) else set.remove(pkg)
-        sp(c).edit().putStringSet(KEY_APPS, set).apply()
+        sp(c).edit().putStringSet(KEY_APPS, set).commit()
+        ShortcutHelper.refresh(c)
     }
 
     /** แอปนี้ควรแสดงเป็นสีเทาไหม */
