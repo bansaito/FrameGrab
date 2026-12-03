@@ -31,6 +31,27 @@ class FocusWidget : AppWidgetProvider() {
 
         fun pkgOf(c: Context, id: Int): String? = sp(c).getString("w_$id", null)
 
+        /** เก็บแอป+การปรับแต่งไว้ก่อนขอวางวิดเจ็ต แล้วค่อยผูกกับวิดเจ็ตที่ถูกวางจริง */
+        fun setPending(c: Context, pkg: String, style: IconStyle) {
+            IconStyle.save(c, -1, style)
+            sp(c).edit().putString("pending_pkg", pkg).putLong("pending_time", System.currentTimeMillis()).commit()
+        }
+
+        fun takePending(c: Context): String? {
+            val p = sp(c)
+            val pkg = p.getString("pending_pkg", null) ?: return null
+            val fresh = System.currentTimeMillis() - p.getLong("pending_time", 0) < 3 * 60 * 1000
+            p.edit().remove("pending_pkg").remove("pending_time").commit()
+            return if (fresh) pkg else null
+        }
+
+        fun assign(c: Context, id: Int, pkg: String) {
+            setPkg(c, id, pkg)
+            IconStyle.save(c, id, IconStyle.load(c, -1))
+            FocusPrefs.setDistracting(c, pkg, true)
+            update(c, AppWidgetManager.getInstance(c), id)
+        }
+
         fun allIds(c: Context): IntArray =
             AppWidgetManager.getInstance(c)?.getAppWidgetIds(ComponentName(c, FocusWidget::class.java)) ?: IntArray(0)
 
@@ -63,7 +84,6 @@ class FocusWidget : AppWidgetProvider() {
                 rv.setImageViewBitmap(R.id.widgetIcon, IconStyle.render(c, pkg, style, gray))
                 rv.setTextViewText(R.id.widgetLabel, style.label?.takeIf { it.isNotBlank() } ?: label)
                 rv.setViewVisibility(R.id.widgetLabel, if (style.showLabel) android.view.View.VISIBLE else android.view.View.GONE)
-                rv.setTextColor(R.id.widgetLabel, if (gray) 0x99FFFFFF.toInt() else 0xFFFFFFFF.toInt())
                 PendingIntent.getActivity(c, id,
                     Intent(c, ShortcutActivity::class.java)
                         .setData(Uri.parse("focus://widget/$id"))
@@ -91,9 +111,9 @@ class FocusWidget : AppWidgetProvider() {
         if (i.action == ACTION_PINNED) {
             val id = i.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
             val pkg = i.getStringExtra(EXTRA_PKG)
-            if (id != AppWidgetManager.INVALID_APPWIDGET_ID && pkg != null) {
-                setPkg(c, id, pkg)
-                update(c, AppWidgetManager.getInstance(c), id)
+            if (id != AppWidgetManager.INVALID_APPWIDGET_ID && pkg != null && pkgOf(c, id) == null) {
+                takePending(c)
+                assign(c, id, pkg)
             }
             return
         }
@@ -101,6 +121,8 @@ class FocusWidget : AppWidgetProvider() {
     }
 
     override fun onUpdate(c: Context, m: AppWidgetManager, ids: IntArray) {
+        // บางหน้าโฮมไม่ส่งสัญญาณยืนยันการวาง: ผูกกับแอปที่รอวางอยู่แทน
+        ids.filter { pkgOf(c, it) == null }.forEach { id -> takePending(c)?.let { assign(c, id, it) } }
         ids.forEach { update(c, m, it) }
     }
 

@@ -165,9 +165,9 @@ class LauncherActivity : Activity() {
             label.text = app.label
 
             if (FocusPrefs.isDimmed(this@LauncherActivity, app.pkg)) {
-                icon.colorFilter = grayFilter
-                icon.alpha = 0.55f
-                label.alpha = 0.6f
+                icon.colorFilter = IconStyle.grayFilter()
+                icon.alpha = 1f
+                label.alpha = 1f
             } else {
                 icon.clearColorFilter()
                 icon.alpha = 1f

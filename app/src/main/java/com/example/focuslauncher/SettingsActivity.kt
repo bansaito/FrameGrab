@@ -148,11 +148,8 @@ class SettingsActivity : Activity() {
                     textSize = 12f
                     setOnClickListener {
                         if (pkg !in FocusPrefs.distracting(this@SettingsActivity)) cb.isChecked = true
-                        if (!FocusWidget.requestPin(this@SettingsActivity, pkg)) {
-                            Toast.makeText(this@SettingsActivity,
-                                "หน้าโฮมนี้ไม่รองรับการวางอัตโนมัติ: กดค้างหน้าโฮม → วิดเจ็ต → ไอคอนโฟกัส",
-                                Toast.LENGTH_LONG).show()
-                        }
+                        startActivity(Intent(this@SettingsActivity, WidgetConfigActivity::class.java)
+                            .putExtra(WidgetConfigActivity.EXTRA_PREPIN_PKG, pkg))
                     }
                 })
                 row.addView(cb)

@@ -84,10 +84,7 @@ data class IconStyle(
             }
 
             val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-            if (gray) {
-                paint.colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
-                paint.alpha = 150
-            }
+            if (gray) paint.colorFilter = grayFilter()
             val oc = Canvas(out)
             val left = (canvasSize - size) / 2f
             val rect = RectF(left, left, left + size, left + size)
@@ -104,6 +101,18 @@ data class IconStyle(
             oc.drawBitmap(content, left, left, paint)
             oc.restore()
             return out
+        }
+
+        /** สีเทาแบบ Xiaomi: ตัดสีออก แล้วยกให้เป็นเทาอ่อนทึบ (ดำ→เทากลาง, ขาว→ขาว) */
+        fun grayFilter(): ColorMatrixColorFilter {
+            val m = ColorMatrix().apply { setSaturation(0f) }
+            m.postConcat(ColorMatrix(floatArrayOf(
+                0.42f, 0f, 0f, 0f, 148f,
+                0f, 0.42f, 0f, 0f, 148f,
+                0f, 0f, 0.42f, 0f, 148f,
+                0f, 0f, 0f, 1f, 0f
+            )))
+            return ColorMatrixColorFilter(m)
         }
 
         private fun averageColor(d: android.graphics.drawable.Drawable): Int {

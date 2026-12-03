@@ -30,7 +30,10 @@ import android.widget.TextView
  */
 class WidgetConfigActivity : Activity() {
 
+    companion object { const val EXTRA_PREPIN_PKG = "prepin_pkg" }
+
     private var widgetId = AppWidgetManager.INVALID_APPWIDGET_ID
+    private var prePin = false
     private lateinit var all: List<AppEntry>
     private var shown: List<AppEntry> = emptyList()
 
@@ -40,10 +43,28 @@ class WidgetConfigActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setResult(RESULT_CANCELED)
+        all = AppList.load(this)
+
+        // โหมดปรับแต่งก่อนวาง (เปิดจากปุ่ม "วางวิดเจ็ต" ในแอป)
+        intent.getStringExtra(EXTRA_PREPIN_PKG)?.let { pkg ->
+            prePin = true
+            val app = all.firstOrNull { it.pkg == pkg }
+            if (app != null) showEditor(app) else showPicker()
+            return
+        }
+
         widgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
         if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) { finish(); return }
 
-        all = AppList.load(this)
+        // หน้าโฮมบางตัวเปิดหน้านี้ตอนวางวิดเจ็ตที่ปรับแต่งไว้แล้ว: ผูกให้เลย
+        if (FocusWidget.pkgOf(this, widgetId) == null) {
+            FocusWidget.takePending(this)?.let { pkg ->
+                FocusWidget.assign(this, widgetId, pkg)
+                setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
+                finish()
+                return
+            }
+        }
         val existing = FocusWidget.pkgOf(this, widgetId)
         val app = existing?.let { p -> all.firstOrNull { it.pkg == p } }
         if (app != null) showEditor(app) else showPicker()
@@ -81,7 +102,7 @@ class WidgetConfigActivity : Activity() {
 
     // ---------- ขั้นที่ 2: ปรับแต่งไอคอน ----------
     private fun showEditor(app: AppEntry) {
-        var style = if (FocusWidget.pkgOf(this, widgetId) == app.pkg) IconStyle.load(this, widgetId) else IconStyle()
+        var style = if (!prePin && FocusWidget.pkgOf(this, widgetId) == app.pkg) IconStyle.load(this, widgetId) else IconStyle()
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -186,8 +207,19 @@ class WidgetConfigActivity : Activity() {
                 setOnClickListener { showPicker() }
             }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             addView(Button(this@WidgetConfigActivity).apply {
-                text = "เสร็จสิ้น"
+                text = if (prePin) "วางลงหน้าโฮม" else "เสร็จสิ้น"
                 setOnClickListener {
+                    if (prePin) {
+                        FocusPrefs.setDistracting(this@WidgetConfigActivity, app.pkg, true)
+                        FocusWidget.setPending(this@WidgetConfigActivity, app.pkg, style)
+                        if (!FocusWidget.requestPin(this@WidgetConfigActivity, app.pkg)) {
+                            android.widget.Toast.makeText(this@WidgetConfigActivity,
+                                "หน้าโฮมนี้ไม่รองรับการวางอัตโนมัติ: กดค้างหน้าโฮม → วิดเจ็ต → ไอคอนโฟกัส (ภายใน 3 นาที จะได้ไอคอนที่ปรับแต่งไว้)",
+                                android.widget.Toast.LENGTH_LONG).show()
+                        }
+                        finish()
+                        return@setOnClickListener
+                    }
                     FocusWidget.setPkg(this@WidgetConfigActivity, widgetId, app.pkg)
                     IconStyle.save(this@WidgetConfigActivity, widgetId, style)
                     FocusPrefs.setDistracting(this@WidgetConfigActivity, app.pkg, true)

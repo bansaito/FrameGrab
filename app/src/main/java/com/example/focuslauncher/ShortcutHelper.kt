@@ -66,8 +66,7 @@ object ShortcutHelper {
         val canvas = Canvas(bmp)
         d.setBounds(0, 0, size, size)
         if (gray) {
-            d.colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
-            d.alpha = 150
+            d.colorFilter = IconStyle.grayFilter()
         }
         d.draw(canvas)
         d.colorFilter = null
