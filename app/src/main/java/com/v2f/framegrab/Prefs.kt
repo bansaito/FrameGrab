@@ -56,8 +56,8 @@ object Prefs {
     fun guideQuiet(c: Context): Boolean = sp(c).getBoolean("guideQuiet", true)
     fun setGuideQuiet(c: Context, v: Boolean) = sp(c).edit().putBoolean("guideQuiet", v).apply()
     /** แบบใหม่: รอให้ตำแหน่งนิ่ง ~0.5 วิ ก่อนย้ายกรอบ และไม่ย้ายถ้าต่างกันไม่ถึง 5% */
-    fun guideSteady(c: Context): Boolean = sp(c).getBoolean("guideSteady", false)
-    fun setGuideSteady(c: Context, v: Boolean) = sp(c).edit().putBoolean("guideSteady", v).apply()
+    fun guideSteady(c: Context): Boolean = sp(c).getBoolean("guideSteady2", true)
+    fun setGuideSteady(c: Context, v: Boolean) = sp(c).edit().putBoolean("guideSteady2", v).apply()
 
     /** ป้ายเล็กกลางล่าง "บันทึกภาพที่ N แล้ว" (1 วิ) */
     fun saveNotice(c: Context): Boolean = sp(c).getBoolean("saveNotice", true)
@@ -67,8 +67,8 @@ object Prefs {
     fun setSaveHaptic(c: Context, v: Boolean) = sp(c).edit().putBoolean("saveHaptic", v).apply()
     /** แอนิเมชันตอนบันทึก (ปิดเป็นค่าเริ่มต้น) */
     /** แอนิเมชัน ✓ มุมภาพตอนบันทึกเสร็จ (ดู CheckBadge.STYLES) */
-    fun checkAnim(c: Context): String = sp(c).getString("checkAnim2", "draw") ?: "draw"
-    fun setCheckAnim(c: Context, v: String) = sp(c).edit().putString("checkAnim2", v).apply()
+    fun checkAnim(c: Context): String = sp(c).getString("checkAnim3", "none") ?: "none"
+    fun setCheckAnim(c: Context, v: String) = sp(c).edit().putString("checkAnim3", v).apply()
     fun saveAnim(c: Context): Boolean = sp(c).getBoolean("saveAnim", false)
     fun setSaveAnim(c: Context, v: Boolean) = sp(c).edit().putBoolean("saveAnim", v).apply()
     /** ข้ามภาพที่ซ้ำกับภาพก่อนหน้า (วิดีโอค้าง/รูปนิ่ง) */
