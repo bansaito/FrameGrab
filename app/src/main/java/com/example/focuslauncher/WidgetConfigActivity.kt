@@ -30,7 +30,10 @@ import android.widget.TextView
  */
 class WidgetConfigActivity : Activity() {
 
-    companion object { const val EXTRA_PREPIN_PKG = "prepin_pkg" }
+    companion object {
+        const val EXTRA_PREPIN_PKG = "prepin_pkg"
+        const val EXTRA_AFTER_PIN_PKG = "after_pin_pkg"
+    }
 
     private var widgetId = AppWidgetManager.INVALID_APPWIDGET_ID
     private var prePin = false
@@ -55,6 +58,17 @@ class WidgetConfigActivity : Activity() {
 
         widgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
         if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) { finish(); return }
+
+        // เพิ่งวางวิดเจ็ตเสร็จ (กด "เพิ่มโดยอัตโนมัติ"): ผูกแอปแล้วเข้าหน้าปรับแต่งทันที
+        intent.getStringExtra(EXTRA_AFTER_PIN_PKG)?.let { pkg ->
+            if (FocusWidget.pkgOf(this, widgetId) == null) {
+                FocusWidget.takePending(this)
+                FocusWidget.assign(this, widgetId, pkg)
+            }
+            val app = all.firstOrNull { it.pkg == pkg }
+            if (app != null) showEditor(app) else showPicker()
+            return
+        }
 
         // หน้าโฮมบางตัวเปิดหน้านี้ตอนวางวิดเจ็ตที่ปรับแต่งไว้แล้ว: ผูกให้เลย
         if (FocusWidget.pkgOf(this, widgetId) == null) {
@@ -143,7 +157,7 @@ class WidgetConfigActivity : Activity() {
         root.addView(sectionTitle("ขนาด"))
         val sizeText = TextView(this).apply { textSize = 15f; minWidth = dp(48); gravity = Gravity.END }
         val seek = SeekBar(this).apply {
-            max = 70 // 50..120
+            max = 60 // 50..110
             progress = style.sizePct - 50
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {

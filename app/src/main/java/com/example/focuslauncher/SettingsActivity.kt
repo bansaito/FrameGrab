@@ -14,6 +14,7 @@ import android.widget.Toast
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.View
+import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -77,7 +78,7 @@ class SettingsActivity : Activity() {
             setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         })
         root.addView(TextView(this).apply {
-            text = "ใช้กับหน้าโฮม Xiaomi เดิม: กด \"วางวิดเจ็ต\" ข้างแอปที่ต้องการ (หรือกดค้างหน้าโฮม → วิดเจ็ต → ไอคอนโฟกัส) " +
+            text = "ใช้กับหน้าโฮมเดิมของเครื่อง: กด \"วางวิดเจ็ต\" ข้างแอปที่ต้องการ (หรือกดค้างหน้าโฮม → วิดเจ็ต → โฟกัส) " +
                 "แล้วเอาไอคอนตัวจริงออกจากหน้าโฮม วิดเจ็ตจะเป็นสีเทาตอนเปิดโฟกัส และถามก่อนเปิดแอป"
             textSize = 13f; setPadding(0, dp(16), 0, dp(4))
         })
@@ -120,6 +121,32 @@ class SettingsActivity : Activity() {
             }
         })
 
+        // แยก 2 หมวด: แอปที่เลือกแล้ว (ด้านบน) และแอปอื่นๆ
+        val selectedHeader = TextView(this).apply {
+            text = "เลือกแล้ว"; textSize = 13f; setTextColor(0xFF3F51B5.toInt()); setPadding(0, dp(12), 0, dp(2))
+        }
+        val selectedBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val otherHeader = TextView(this).apply {
+            text = "เลือกแอปเพิ่มเติม"; textSize = 13f; setPadding(0, dp(20), 0, dp(2))
+        }
+        val otherBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(selectedHeader); root.addView(selectedBox)
+        root.addView(otherHeader); root.addView(otherBox)
+        val rowLabels = mutableMapOf<View, String>()
+
+        fun placeRow(row: View, isSelected: Boolean) {
+            (row.parent as? ViewGroup)?.removeView(row)
+            val box = if (isSelected) selectedBox else otherBox
+            val key = rowLabels[row] ?: ""
+            // แทรกตามลำดับตัวอักษร
+            var idx = box.childCount
+            for (i in 0 until box.childCount) {
+                if ((rowLabels[box.getChildAt(i)] ?: "") > key) { idx = i; break }
+            }
+            box.addView(row, idx)
+            selectedHeader.visibility = if (selectedBox.childCount > 0) View.VISIBLE else View.GONE
+        }
+
         val pm = packageManager
         val selected = FocusPrefs.distracting(this)
         pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
@@ -141,20 +168,27 @@ class SettingsActivity : Activity() {
                 }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
                 val cb = CheckBox(this).apply {
                     isChecked = pkg in selected
-                    setOnCheckedChangeListener { _, c -> FocusPrefs.setDistracting(this@SettingsActivity, pkg, c) }
+                    setOnCheckedChangeListener { _, c ->
+                        FocusPrefs.setDistracting(this@SettingsActivity, pkg, c)
+                        placeRow(row, c)
+                    }
                 }
                 row.addView(Button(this).apply {
                     text = "วางวิดเจ็ต"
                     textSize = 12f
                     setOnClickListener {
                         if (pkg !in FocusPrefs.distracting(this@SettingsActivity)) cb.isChecked = true
-                        startActivity(Intent(this@SettingsActivity, WidgetConfigActivity::class.java)
-                            .putExtra(WidgetConfigActivity.EXTRA_PREPIN_PKG, pkg))
+                        if (!FocusWidget.requestPin(this@SettingsActivity, pkg)) {
+                            // หน้าโฮมไม่รองรับการวางจากแอป: ปรับแต่งก่อน แล้วไปวางจากเมนูวิดเจ็ตเอง
+                            startActivity(Intent(this@SettingsActivity, WidgetConfigActivity::class.java)
+                                .putExtra(WidgetConfigActivity.EXTRA_PREPIN_PKG, pkg))
+                        }
                     }
                 })
                 row.addView(cb)
                 row.setOnClickListener { cb.toggle() }
-                root.addView(row)
+                rowLabels[row] = label.lowercase()
+                placeRow(row, pkg in selected)
                 rows.add(row to (label.lowercase() + " " + pkg.lowercase()))
             }
     }

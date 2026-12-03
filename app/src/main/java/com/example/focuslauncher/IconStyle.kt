@@ -13,7 +13,7 @@ import android.graphics.Typeface
 
 /** การปรับแต่งไอคอนของวิดเจ็ตแต่ละตัว (แบบ Shortcut Maker) */
 data class IconStyle(
-    val sizePct: Int = 100,          // 50–120
+    val sizePct: Int = 100,          // 50–110
     val label: String? = null,        // null = ใช้ชื่อแอป
     val showLabel: Boolean = true,
     val shape: Int = SHAPE_ORIGINAL,
@@ -60,7 +60,7 @@ data class IconStyle(
         fun render(c: Context, pkg: String, s: IconStyle, gray: Boolean): Bitmap {
             val canvasSize = 256
             val out = Bitmap.createBitmap(canvasSize, canvasSize, Bitmap.Config.ARGB_8888)
-            val size = (canvasSize * 0.8f * s.sizePct / 100f).toInt().coerceIn(32, canvasSize)
+            val size = (canvasSize * 0.9f * s.sizePct / 100f).toInt().coerceIn(32, canvasSize)
 
             val content = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
             val cc = Canvas(content)

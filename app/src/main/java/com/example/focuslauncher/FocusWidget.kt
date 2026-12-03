@@ -93,14 +93,21 @@ class FocusWidget : AppWidgetProvider() {
             m.updateAppWidget(id, rv)
         }
 
-        /** ขอวางวิดเจ็ตของแอปนี้ลงหน้าโฮมโดยตรง (ระบบจะถามยืนยัน) */
+        /**
+         * ขอวางวิดเจ็ตของแอปนี้ (ระบบจะถามยืนยัน)
+         * วางเสร็จแล้วหน้าโฮมจะเปิดหน้าปรับแต่งไอคอนของวิดเจ็ตตัวนั้นให้ทันที
+         */
         fun requestPin(c: Context, pkg: String): Boolean {
             val m = AppWidgetManager.getInstance(c) ?: return false
             if (!m.isRequestPinAppWidgetSupported) return false
+            setPending(c, pkg, IconStyle())
             val mutable = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
-            val callback = PendingIntent.getBroadcast(
+            val callback = PendingIntent.getActivity(
                 c, pkg.hashCode(),
-                Intent(c, FocusWidget::class.java).setAction(ACTION_PINNED).putExtra(EXTRA_PKG, pkg),
+                Intent(c, WidgetConfigActivity::class.java)
+                    .setData(Uri.parse("focus://afterpin/$pkg"))
+                    .putExtra(WidgetConfigActivity.EXTRA_AFTER_PIN_PKG, pkg)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 PendingIntent.FLAG_UPDATE_CURRENT or mutable
             )
             return m.requestPinAppWidget(ComponentName(c, FocusWidget::class.java), null, callback)
