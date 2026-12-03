@@ -1,0 +1,113 @@
+package com.example.focuslauncher
+
+import android.app.Activity
+import android.content.ComponentName
+import android.content.Intent
+import android.os.Bundle
+import android.provider.Settings
+import android.util.TypedValue
+import android.view.Gravity
+import android.widget.Button
+import android.widget.CheckBox
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Switch
+import android.widget.TextView
+
+/** หน้าตั้งค่าแบบเดียวกับ Xiaomi: เปิด/ปิดโฟกัส + เลือก "แอปที่ทำให้คุณเสียสมาธิ" */
+class SettingsActivity : Activity() {
+
+    private lateinit var root: LinearLayout
+    private lateinit var a11yStatus: TextView
+
+    private fun dp(v: Int) =
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(32), dp(20), dp(32))
+        }
+        setContentView(ScrollView(this).apply { addView(root); fitsSystemWindows = true })
+        build()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        a11yStatus.text = if (isA11yEnabled())
+            "✅ การตรวจจับแอปเปิดอยู่ (เตือนได้แม้เปิดจากการแจ้งเตือน และเตือนเมื่อครบ 5 นาที)"
+        else
+            "⚠️ ยังไม่ได้เปิดการตรวจจับแอป: ตอนนี้จะเตือนเฉพาะเมื่อกดจากหน้าโฮมนี้ และจะไม่เตือนเมื่อครบ 5 นาที"
+    }
+
+    private fun build() {
+        root.addView(TextView(this).apply {
+            text = "โฟกัส"; textSize = 32f
+        })
+        root.addView(TextView(this).apply {
+            text = "เมื่อต้องการที่จะมีสมาธิ คุณอาจหยุดแอปที่รบกวนสมาธิไว้ชั่วคราว " +
+                "แอปเหล่านั้นจะกลายเป็นสีเทาบนหน้าโฮม และเมื่อกดเข้าไปจะมีหน้าต่างเตือน " +
+                "แต่ยังเลือกใช้ต่อได้อีก 5 นาที"
+            textSize = 14f; setPadding(0, dp(12), 0, dp(16))
+        })
+
+        root.addView(Switch(this).apply {
+            text = "เปิดโหมดโฟกัส"; textSize = 18f
+            isChecked = FocusPrefs.isFocusOn(this@SettingsActivity)
+            setOnCheckedChangeListener { _, on -> FocusPrefs.setFocusOn(this@SettingsActivity, on) }
+            setPadding(0, dp(8), 0, dp(8))
+        })
+
+        a11yStatus = TextView(this).apply { textSize = 13f; setPadding(0, dp(12), 0, dp(4)) }
+        root.addView(a11yStatus)
+        root.addView(Button(this).apply {
+            text = "เปิดการตรวจจับแอป (การช่วยเหลือพิเศษ)"
+            setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        })
+        root.addView(Button(this).apply {
+            text = "ตั้งเป็นหน้าโฮมหลัก"
+            setOnClickListener { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) }
+        })
+
+        root.addView(TextView(this).apply {
+            text = "แอปที่ทำให้คุณเสียสมาธิ"; textSize = 14f
+            setPadding(0, dp(24), 0, dp(8))
+        })
+
+        val pm = packageManager
+        val selected = FocusPrefs.distracting(this)
+        pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+            .filter { it.activityInfo.packageName != packageName }
+            .distinctBy { it.activityInfo.packageName }
+            .map { Triple(it.loadLabel(pm).toString(), it.activityInfo.packageName, it.loadIcon(pm)) }
+            // แอปที่เลือกแล้วขึ้นก่อน เหมือนของ Xiaomi
+            .sortedWith(compareBy({ it.second !in selected }, { it.first.lowercase() }))
+            .forEach { (label, pkg, icon) ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, dp(8), 0, dp(8))
+                }
+                row.addView(ImageView(this).apply { setImageDrawable(icon) },
+                    LinearLayout.LayoutParams(dp(40), dp(40)))
+                row.addView(TextView(this).apply {
+                    text = label; textSize = 17f; setPadding(dp(16), 0, 0, 0)
+                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                val cb = CheckBox(this).apply {
+                    isChecked = pkg in selected
+                    setOnCheckedChangeListener { _, c -> FocusPrefs.setDistracting(this@SettingsActivity, pkg, c) }
+                }
+                row.addView(cb)
+                row.setOnClickListener { cb.toggle() }
+                root.addView(row)
+            }
+    }
+
+    private fun isA11yEnabled(): Boolean {
+        val enabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
+        val me = ComponentName(this, FocusAccessibilityService::class.java).flattenToString()
+        return enabled.split(':').any { it.equals(me, ignoreCase = true) }
+    }
+}

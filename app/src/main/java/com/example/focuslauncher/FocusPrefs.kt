@@ -1,0 +1,53 @@
+package com.example.focuslauncher
+
+import android.content.Context
+import android.content.SharedPreferences
+
+/** เก็บสถานะโหมดโฟกัส, รายการแอปที่ทำให้เสียสมาธิ และเวลาผ่อนผัน 5 นาทีของแต่ละแอป */
+object FocusPrefs {
+    const val GRACE_MS = 5 * 60 * 1000L
+
+    private const val KEY_ON = "focus_on"
+    private const val KEY_APPS = "distracting_apps"
+    private const val GRACE_PREFIX = "grace_"
+
+    private fun sp(c: Context): SharedPreferences =
+        c.applicationContext.getSharedPreferences("focus", Context.MODE_PRIVATE)
+
+    fun isFocusOn(c: Context) = sp(c).getBoolean(KEY_ON, false)
+
+    fun setFocusOn(c: Context, on: Boolean) {
+        val e = sp(c).edit().putBoolean(KEY_ON, on)
+        // เปิด/ปิดใหม่ทุกครั้งให้ล้างเวลาผ่อนผันเก่า
+        sp(c).all.keys.filter { it.startsWith(GRACE_PREFIX) }.forEach { e.remove(it) }
+        e.apply()
+    }
+
+    fun distracting(c: Context): Set<String> =
+        sp(c).getStringSet(KEY_APPS, emptySet())?.toSet() ?: emptySet()
+
+    fun setDistracting(c: Context, pkg: String, selected: Boolean) {
+        val set = distracting(c).toMutableSet()
+        if (selected) set.add(pkg) else set.remove(pkg)
+        sp(c).edit().putStringSet(KEY_APPS, set).apply()
+    }
+
+    /** แอปนี้ควรแสดงเป็นสีเทาไหม */
+    fun isDimmed(c: Context, pkg: String) = isFocusOn(c) && pkg in distracting(c)
+
+    fun graceUntil(c: Context, pkg: String) = sp(c).getLong(GRACE_PREFIX + pkg, 0L)
+
+    fun grantGrace(c: Context, pkg: String) {
+        sp(c).edit().putLong(GRACE_PREFIX + pkg, System.currentTimeMillis() + GRACE_MS).apply()
+    }
+
+    /** ใช้ช่วงผ่อนผันไปแล้วและหมดเวลา (ใช้เปลี่ยนข้อความเป็น "ครบ 5 นาทีแล้ว") */
+    fun graceExpired(c: Context, pkg: String): Boolean {
+        val until = graceUntil(c, pkg)
+        return until > 0 && System.currentTimeMillis() >= until
+    }
+
+    /** ต้องแสดงหน้าต่างโหมดโฟกัสก่อนเปิดแอปนี้ไหม */
+    fun isBlocked(c: Context, pkg: String) =
+        isDimmed(c, pkg) && System.currentTimeMillis() >= graceUntil(c, pkg)
+}
