@@ -1,5 +1,5 @@
 // อ่าน ?prompt= ได้ทุกหน้าของ Gemini (/app, /app/<แชท>, /gem/<Gem>) → เติมลงช่องพิมพ์ → กดส่ง (ปิดได้ที่ไอคอน)
-// v1.2: รอหน้าโหลดนิ่งก่อน · รวมเป็นบรรทัดเดียว (Enter = ส่ง) · พิมพ์ครั้งเดียว ไม่เบิ้ล · เช็กซ้ำถ้าช่องถูกวาดใหม่ · ส่งครั้งเดียว
+// v1.3: ป้ายกำลังทำงาน · รอหน้าโหลดนิ่งก่อน · รวมเป็นบรรทัดเดียว (Enter = ส่ง) · พิมพ์ครั้งเดียว ไม่เบิ้ล · เช็กซ้ำถ้าช่องถูกวาดใหม่ · ส่งครั้งเดียว
 (function () {
   var KEY = 'ck_gemini_prompt';
   try {
@@ -47,6 +47,63 @@
     return !/stop|หยุด/.test(l);
   }
 
+  // ---- ป้ายกำลังทำงาน (ไม่มีตัวหนังสือ): วงแหวนหมุนบนปุ่มส่ง / เส้นวิ่งรอบช่องพิมพ์
+  var opt = {autoSend: true, ringSend: true, ringBox: false};
+  try { chrome.storage.local.get(opt, function (o) { opt = o; }); } catch (e) {}
+  var ui = null, raf = 0;
+  function boxOf(ed) {
+    var e = ed, w = ed.getBoundingClientRect().width;
+    for (var i = 0; i < 8 && e && e !== document.body; i++, e = e.parentElement) {
+      var r = e.getBoundingClientRect(), br = parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0;
+      if (br >= 12 && r.width >= w && r.height >= 40) return e;
+    }
+    return ed;
+  }
+  function showUI() {
+    if (ui || !(opt.ringSend || opt.ringBox) || !document.body) return;
+    if (!document.getElementById('ck-gx-css')) {
+      var st = document.createElement('style'); st.id = 'ck-gx-css';
+      st.textContent = '@property --ckga{syntax:"<angle>";inherits:false;initial-value:0deg}'
+        + '@keyframes ckgspin{to{--ckga:360deg}}@keyframes ckgrot{to{transform:rotate(360deg)}}'
+        + '.ck-gx{position:fixed;pointer-events:none;z-index:2147483647;box-sizing:border-box}'
+        + '.ck-gx-box{padding:2px;background:conic-gradient(from var(--ckga),#1D9E75 0 25%,transparent 25%);'
+        + 'animation:ckgspin 1.2s linear infinite;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);'
+        + '-webkit-mask-composite:xor;mask-composite:exclude}'
+        + '.ck-gx-btn{border-radius:50%;border:2.5px solid rgba(127,127,127,.25);border-top-color:#1D9E75;animation:ckgrot .8s linear infinite}';
+      (document.head || document.documentElement).appendChild(st);
+    }
+    ui = {box: null, btn: null};
+    if (opt.ringBox) { ui.box = document.createElement('div'); ui.box.className = 'ck-gx ck-gx-box'; document.body.appendChild(ui.box); }
+    if (opt.ringSend) { ui.btn = document.createElement('div'); ui.btn.className = 'ck-gx ck-gx-btn'; document.body.appendChild(ui.btn); }
+    (function place() {
+      if (!ui) return;
+      var ed = find(EDITOR);
+      if (ed) {
+        var c = boxOf(ed), r = c.getBoundingClientRect();
+        if (ui.box) {
+          var s = ui.box.style; s.left = r.left - 3 + 'px'; s.top = r.top - 3 + 'px';
+          s.width = r.width + 6 + 'px'; s.height = r.height + 6 + 'px';
+          s.borderRadius = (parseFloat(getComputedStyle(c).borderTopLeftRadius) || 16) + 3 + 'px';
+        }
+        if (ui.btn) {
+          var b = find(SEND), br = b ? b.getBoundingClientRect() : null, d = 40, x, y;
+          if (br && br.width) { d = Math.max(br.width, br.height) + 6; x = br.left + br.width / 2; y = br.top + br.height / 2; }
+          else { x = r.right - 28; y = r.bottom - 28; }
+          var t = ui.btn.style; t.width = t.height = d + 'px'; t.left = x - d / 2 + 'px'; t.top = y - d / 2 + 'px';
+        }
+      }
+      raf = requestAnimationFrame(place);
+    })();
+    setTimeout(hideUI, 45000);
+  }
+  function hideUI() {
+    if (!ui) return;
+    cancelAnimationFrame(raf);
+    if (ui.box) ui.box.remove();
+    if (ui.btn) ui.btn.remove();
+    ui = null;
+  }
+
   var sent = false;
   function trySend(left) {
     if (sent) return;
@@ -54,13 +111,15 @@
     if (!has(ed)) {                         // ช่องถูกวาดใหม่ ข้อความหาย → เติมใหม่
       if (ed) insert(ed);
       if (left > 0) setTimeout(function () { trySend(left - 1); }, 400);
+      else hideUI();
       return;
     }
     var b = find(SEND);
     if (b && isSend(b) && !b.disabled && b.getAttribute('aria-disabled') !== 'true') {
-      sent = true; b.click(); return;
+      sent = true; b.click(); setTimeout(hideUI, 300); return;
     }
     if (left > 0) setTimeout(function () { trySend(left - 1); }, 300);
+    else hideUI();
   }
 
   // รอจนช่องพิมพ์โผล่และหน้านิ่ง (ไม่มีอะไรเปลี่ยน 1.2 วินาที) — แชทเดิมโหลดข้อความเก่าเสร็จก่อน
@@ -70,20 +129,17 @@
     try { mo.observe(document.documentElement, {childList: true, subtree: true}); } catch (e) {}
     (function wait() {
       var ed = find(EDITOR), now = Date.now();
+      if (ed) showUI();
       if (ed && (now - last > 1200 || now - t0 > 15000)) {
         mo.disconnect();
         insert(ed);
         setTimeout(function () {
-          var go = function (auto) {
-            if (auto) trySend(30);
-            else setTimeout(function () { var e = find(EDITOR); if (!has(e) && e) insert(e); }, 800);
-          };
-          try { chrome.storage.local.get({autoSend: true}, function (o) { go(o.autoSend); }); }
-          catch (e) { go(true); }
+          if (opt.autoSend) trySend(30);
+          else setTimeout(function () { var e = find(EDITOR); if (!has(e) && e) insert(e); hideUI(); }, 800);
         }, 500);
         return;
       }
-      if (now - t0 < 40000) setTimeout(wait, 200);
+      if (now - t0 < 40000) setTimeout(wait, 200); else hideUI();
     })();
   }
   if (document.documentElement) start(); else document.addEventListener('DOMContentLoaded', start);
