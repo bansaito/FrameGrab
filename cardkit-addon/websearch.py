@@ -294,7 +294,7 @@ class ActionsDialog(QDialog):
         for txt, fn in (("＋ เพิ่มบรรทัด", self._add_row), ("⧉ คัดลอกบรรทัด", self._dup_row),
                         ("－ ลบบรรทัดที่เลือก", self._del),
                         ("↑", lambda: self._move(-1)), ("↓", lambda: self._move(1)),
-                        ("คืนค่าเดิม", self._reset)):
+                        ("คืนค่าเดิม", self._reset), ("🧩 ส่วนเสริม Gemini", self._open_ext)):
             b = QPushButton(txt)
             b.clicked.connect(fn)
             row.addWidget(b)
@@ -385,6 +385,19 @@ class ActionsDialog(QDialog):
     def _add_row(self):
         self._row({"label": "✨ ใหม่", "url": "", "prompt": ""})
         self.t.setCurrentCell(self.t.rowCount() - 1, 0)
+
+    def _open_ext(self):
+        """เปิดโฟลเดอร์ส่วนเสริมเบราว์เซอร์ (ให้ ?prompt= ใช้ได้ในแชทเดิม / Gem)"""
+        import os
+        from aqt.qt import QDesktopServices, QMessageBox
+        folder = os.path.join(os.path.dirname(__file__), "gemini_ext")
+        QDesktopServices.openUrl(QUrl.fromLocalFile(folder))
+        QMessageBox.information(self, "ส่วนเสริม Gemini",
+            "ใช้ลิงก์แชทเดิม / Gem ได้ เช่น\nhttps://gemini.google.com/app/xxxx?prompt={prompt}\n\n"
+            "ติดตั้งครั้งเดียว (Edge / Chrome):\n"
+            "1. เปิด edge://extensions\n2. เปิด Developer mode\n"
+            "3. Load unpacked → เลือกโฟลเดอร์ gemini_ext ที่เพิ่งเปิด\n"
+            "4. ปิด \"Send to Gemini\" กันเติมซ้ำ")
 
     def _dup_row(self):
         """คัดลอกบรรทัดที่เลือก (หรือบรรทัดสุดท้าย) ไปเป็นบรรทัดใหม่ข้างล่าง"""
