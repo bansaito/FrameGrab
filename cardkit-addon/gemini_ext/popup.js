@@ -1,4 +1,4 @@
-var D = {autoSend: true, ringSend: true, ringBox: false};
+var D = {autoSend: true, pickMode: true, ringSend: true, ringBox: false};
 chrome.storage.local.get(D, function (o) {
   Object.keys(D).forEach(function (k) {
     var e = document.getElementById(k); e.checked = o[k];

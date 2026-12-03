@@ -15,7 +15,7 @@ from urllib.parse import quote_plus
 from aqt import gui_hooks, mw
 from aqt.qt import (
     QAction, QApplication, QCheckBox, QDialog, QDialogButtonBox, QHBoxLayout, QHeaderView, QLabel,
-    QObject, QPlainTextEdit, QPushButton, QTableWidget, QTableWidgetItem, QUrl, QVBoxLayout,
+    QComboBox, QObject, QPlainTextEdit, QPushButton, QTableWidget, QTableWidgetItem, QUrl, QVBoxLayout,
 )
 from aqt.utils import openLink, tooltip
 
@@ -28,6 +28,8 @@ DEFAULTS = [
     {"label": "🎨 สร้างภาพ", "url": "https://gemini.google.com/app",
      "prompt": "สร้างภาพประกอบเรื่องข้างบนนี้ ให้จำง่าย เข้าใจทันทีที่เห็น", "copy": True},
 ]
+MODES = (("", "ไม่เปลี่ยน"), ("auto", "อัตโนมัติ"), ("general", "ทั่วไป"), ("deep", "เจาะลึก"), ("code", "โค้ด"))
+THINKS = (("", "ไม่เปลี่ยน"), ("low", "ต่ำ"), ("mid", "ปานกลาง"), ("high", "สูง"))
 _COPY_ROW = {"label": "📋 คัดลอก", "url": "",
              "prompt": "สร้างภาพประกอบเรื่องข้างบนนี้ ให้จำง่าย เข้าใจทันทีที่เห็น", "copy": True}
 _COPY_ADDED = "context_actions_copy_added"
@@ -90,7 +92,7 @@ def clean_url(url):
     return urlunsplit((sp.scheme, sp.netloc, sp.path, urlencode(q), sp.fragment))
 
 
-def build_url(url, prompt, text):
+def build_url(url, prompt, text, a=None):
     from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
     url = (url or "").strip()
     if not url:
@@ -101,7 +103,12 @@ def build_url(url, prompt, text):
     if not k:
         return url
     sp = urlsplit(url)
-    q = [(a, b) for a, b in parse_qsl(sp.query, keep_blank_values=True) if a != k] + [(k, prompt)]
+    q = [(x, y) for x, y in parse_qsl(sp.query, keep_blank_values=True) if x != k] + [(k, prompt)]
+    if k == "prompt" and a:                       # Gemini: โหมด / ระดับการคิด (ส่วนเสริมเลือกให้)
+        if a.get("mode"):
+            q.append(("ckmode", a["mode"]))
+        if a.get("think"):
+            q.append(("ckthink", a["think"]))
     return urlunsplit((sp.scheme, sp.netloc, sp.path, urlencode(q), sp.fragment))
 
 
@@ -122,7 +129,7 @@ def _run(a, text):
     prompt = build_prompt(a, text)
     if a.get("copy"):
         QApplication.clipboard().setText(prompt)
-    url = build_url(a.get("url"), prompt, text)
+    url = build_url(a.get("url"), prompt, text, a)
     if url:
         openLink(QUrl(url))
     elif not a.get("copy"):
@@ -281,12 +288,12 @@ class _PasteEdit(QPlainTextEdit):
             self.setFocus()
 
 class ActionsDialog(QDialog):
-    COLS = ("ชื่อในเมนู", "ลิงก์", "prompt (ต่อท้ายข้อความที่คลุมดำ)", "คัดลอก")
+    COLS = ("ชื่อในเมนู", "ลิงก์", "prompt (ต่อท้ายข้อความที่คลุมดำ)", "คัดลอก", "โหมด Gemini", "การคิด")
 
     def __init__(self, parent=None):
         super().__init__(parent or mw)
         self.setWindowTitle("CardKit · เมนูคลิกขวา")
-        self.resize(920, 560)
+        self.resize(1100, 560)
         lay = QVBoxLayout(self)
         tip = QLabel("prompt จะต่อท้ายข้อความที่คลุมดำให้เอง (ว่าง = ใช้แค่ข้อความที่คลุมดำ) · "
                      "ลิงก์ Google / Gemini (หน้าไหนก็ได้) วางธรรมดา ระบบส่งข้อความให้เอง · "
@@ -295,13 +302,15 @@ class ActionsDialog(QDialog):
         tip.setWordWrap(True)
         tip.setStyleSheet("color: gray;")
         lay.addWidget(tip)
-        self.t = QTableWidget(0, 4)
+        self.t = QTableWidget(0, 6)
         self.t.setHorizontalHeaderLabels(self.COLS)
         h = self.t.horizontalHeader()
         h.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         h.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         h.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
         h.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
+        h.setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
+        h.setSectionResizeMode(5, QHeaderView.ResizeMode.ResizeToContents)
         lay.addWidget(self.t, 3)
         # กล่องแก้ prompt ของบรรทัดที่เลือก (หลายบรรทัดได้)
         head = QHBoxLayout()
@@ -365,6 +374,15 @@ class ActionsDialog(QDialog):
         box.setChecked(bool(a.get("copy")))
         box.toggled.connect(lambda _=False: self._autosave())
         self.t.setCellWidget(r, 3, box)
+        for col, key, opts in ((4, "mode", MODES), (5, "think", THINKS)):
+            cb = QComboBox()
+            for val, lab in opts:
+                cb.addItem(lab, val)
+            k = cb.findData(a.get(key, "") or "")
+            cb.setCurrentIndex(max(0, k))
+            cb.setToolTip("ใช้กับลิงก์ Gemini · \"ไม่เปลี่ยน\" = ตามที่ Gemini จำไว้")
+            cb.currentIndexChanged.connect(lambda _=0: self._autosave())
+            self.t.setCellWidget(r, col, cb)
         self._autosave()
 
     def _cell_clicked(self, r, c):
@@ -423,7 +441,9 @@ class ActionsDialog(QDialog):
         return {"label": (self.t.item(r, 0).text() if self.t.item(r, 0) else ""),
                 "url": (self.t.item(r, 1).text() if self.t.item(r, 1) else ""),
                 "prompt": (self.t.item(r, 2).text() if self.t.item(r, 2) else ""),
-                "copy": self.t.cellWidget(r, 3).isChecked()}
+                "copy": self.t.cellWidget(r, 3).isChecked(),
+                "mode": self.t.cellWidget(r, 4).currentData() or "",
+                "think": self.t.cellWidget(r, 5).currentData() or ""}
 
     def _add_row(self):
         self._row({"label": "✨ ใหม่", "url": "", "prompt": ""})

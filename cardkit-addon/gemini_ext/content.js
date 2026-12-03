@@ -1,5 +1,5 @@
 // อ่าน ?prompt= ได้ทุกหน้าของ Gemini (/app, /app/<แชท>, /gem/<Gem>) → เติมลงช่องพิมพ์ → กดส่ง (ปิดได้ที่ไอคอน)
-// v1.3: ป้ายกำลังทำงาน · รอหน้าโหลดนิ่งก่อน · รวมเป็นบรรทัดเดียว (Enter = ส่ง) · พิมพ์ครั้งเดียว ไม่เบิ้ล · เช็กซ้ำถ้าช่องถูกวาดใหม่ · ส่งครั้งเดียว
+// v1.5: เลือกโหมด/ระดับการคิด · ป้ายกำลังทำงาน · รอหน้าโหลดนิ่งก่อน · รวมเป็นบรรทัดเดียว (Enter = ส่ง) · พิมพ์ครั้งเดียว ไม่เบิ้ล · เช็กซ้ำถ้าช่องถูกวาดใหม่ · ส่งครั้งเดียว
 (function () {
   var KEY = 'ck_gemini_prompt';
   try {
@@ -7,13 +7,16 @@
     var p = u.searchParams.get('prompt') || u.searchParams.get('ckprompt');
     if (p) {
       sessionStorage.setItem(KEY, p);
-      u.searchParams.delete('prompt'); u.searchParams.delete('ckprompt');
+      sessionStorage.setItem(KEY + '_mode', u.searchParams.get('ckmode') || '');
+      sessionStorage.setItem(KEY + '_think', u.searchParams.get('ckthink') || '');
+      ['prompt', 'ckprompt', 'ckmode', 'ckthink'].forEach(function (k) { u.searchParams.delete(k); });
       history.replaceState(history.state, '', u.pathname + (u.search || '') + u.hash);
     }
   } catch (e) {}
   var text = sessionStorage.getItem(KEY);
   if (!text) return;
-  sessionStorage.removeItem(KEY);
+  var wantMode = sessionStorage.getItem(KEY + '_mode') || '', wantThink = sessionStorage.getItem(KEY + '_think') || '';
+  sessionStorage.removeItem(KEY); sessionStorage.removeItem(KEY + '_mode'); sessionStorage.removeItem(KEY + '_think');
 
   var EDITOR = ['rich-textarea .ql-editor[contenteditable="true"]', '.ql-editor[contenteditable="true"]',
                 'div[contenteditable="true"][role="textbox"]'];
@@ -104,6 +107,84 @@
     ui = null;
   }
 
+  // ---- เลือกโหมด / ระดับการคิด ในเมนูของ Gemini (ปิดได้ที่ไอคอน · เลือกไม่ติด = ใช้โหมดเดิม ส่งต่อ)
+  var MODE_RX = {auto: /อัตโนมัติ|auto/i, general: /ทั่วไป|everyday|general|fast/i,
+                 deep: /เจาะลึก|deep|reason|analy/i, code: /โค้ด|code|complex/i};
+  var MODE_IDX = {auto: 0, general: 1, deep: 2, code: 3};
+  var THINK_RX = {low: /ต่ำ|low/i, mid: /ปานกลาง|medium|mid/i, high: /สูง|high/i};
+  var THINK_IDX = {low: 0, mid: 1, high: 2};
+  var THINK_ITEM = /ระดับการคิด|thinking|think/i;
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function visible(e) { var r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; }
+  function pickerBtn() {
+    var sels = ['[data-test-id="bard-mode-menu-button"]', 'bard-mode-switcher button', '.model-picker button',
+                'button.input-area-switch'];
+    for (var i = 0; i < sels.length; i++) { var e = document.querySelector(sels[i]); if (e && visible(e)) return e; }
+    var ed = find(EDITOR); if (!ed) return null;
+    var c = ed;
+    for (var k = 0; k < 6 && c.parentElement; k++) c = c.parentElement;   // ช่องพิมพ์ทั้งกล่อง
+    var bs = c.querySelectorAll('button[aria-haspopup], button[aria-expanded]');
+    for (var j = 0; j < bs.length; j++) if (visible(bs[j]) && norm(bs[j].innerText)) return bs[j];
+    return null;
+  }
+  function menuItems() {
+    var all = document.querySelectorAll('[role="menuitem"], [role="menuitemradio"], .mat-mdc-menu-item');
+    var out = [];
+    for (var i = 0; i < all.length; i++) if (visible(all[i]) && out.indexOf(all[i]) < 0) out.push(all[i]);
+    return out;
+  }
+  function disabled(e) {
+    return e.disabled || e.getAttribute('aria-disabled') === 'true' || /disabled|locked/.test(e.className || '');
+  }
+  function pick(items, rx, idx) {
+    for (var i = 0; i < items.length; i++) if (rx.test(items[i].innerText || '')) return items[i];
+    return items[idx] || null;
+  }
+  function esc() { document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); }
+  async function openMenu() {
+    var b = pickerBtn(); if (!b) return null;
+    b.click();
+    for (var i = 0; i < 15; i++) { await sleep(100); var it = menuItems(); if (it.length) return it; }
+    return null;
+  }
+  async function chooseMode() {
+    try {
+      var on = true;
+      try { on = (await new Promise(function (r) { chrome.storage.local.get({pickMode: true}, function (o) { r(o.pickMode); }); })); } catch (e) {}
+      if (!on || (!MODE_RX[wantMode] && !THINK_RX[wantThink])) return;
+      if (MODE_RX[wantMode]) {
+        var items = await openMenu();
+        if (items) {
+          var modes = items.filter(function (e) { return !THINK_ITEM.test(e.innerText || ''); });
+          var m = pick(modes, MODE_RX[wantMode], MODE_IDX[wantMode]);
+          if (m && !disabled(m)) m.click(); else esc();
+          await sleep(400);
+        }
+      }
+      if (THINK_RX[wantThink]) {
+        var items2 = await openMenu();
+        if (items2) {
+          var tItem = items2.filter(function (e) { return THINK_ITEM.test(e.innerText || ''); })[0];
+          if (tItem) {
+            var before = menuItems();
+            ['mouseenter', 'mouseover'].forEach(function (t) { tItem.dispatchEvent(new MouseEvent(t, {bubbles: true})); });
+            tItem.click();
+            var sub = [];
+            for (var i = 0; i < 15 && !sub.length; i++) {
+              await sleep(100);
+              sub = menuItems().filter(function (e) { return before.indexOf(e) < 0; });
+            }
+            var t = sub.length ? pick(sub, THINK_RX[wantThink], THINK_IDX[wantThink]) : null;
+            if (t && !disabled(t)) t.click();
+          }
+          await sleep(200);
+          if (menuItems().length) esc();
+          await sleep(300);
+        }
+      }
+    } catch (e) { try { esc(); } catch (e2) {} }
+  }
+
   var sent = false;
   function trySend(left) {
     if (sent) return;
@@ -132,11 +213,14 @@
       if (ed) showUI();
       if (ed && (now - last > 1200 || now - t0 > 15000)) {
         mo.disconnect();
+        chooseMode().then(function () {
+        ed = find(EDITOR) || ed;
         insert(ed);
         setTimeout(function () {
           if (opt.autoSend) trySend(30);
           else setTimeout(function () { var e = find(EDITOR); if (!has(e) && e) insert(e); hideUI(); }, 800);
         }, 500);
+        });
         return;
       }
       if (now - t0 < 40000) setTimeout(wait, 200); else hideUI();
