@@ -1,5 +1,5 @@
 // อ่าน ?prompt= ได้ทุกหน้าของ Gemini (/app, /app/<แชท>, /gem/<Gem>) → เติมลงช่องพิมพ์ → กดส่ง (ปิดได้ที่ไอคอน)
-// v1.1: รอหน้าโหลดนิ่งก่อน · วางแบบ "paste" ให้ช่องพิมพ์ของ Gemini รับครบทุกบรรทัด · เช็กซ้ำถ้าช่องถูกวาดใหม่ · ส่งครั้งเดียว
+// v1.2: รอหน้าโหลดนิ่งก่อน · รวมเป็นบรรทัดเดียว (Enter = ส่ง) · พิมพ์ครั้งเดียว ไม่เบิ้ล · เช็กซ้ำถ้าช่องถูกวาดใหม่ · ส่งครั้งเดียว
 (function () {
   var KEY = 'ck_gemini_prompt';
   try {
@@ -29,24 +29,22 @@
   function norm(s) { return (s || '').replace(/\s+/g, '').trim(); }
   function has(ed) { return ed && norm(ed.innerText).indexOf(norm(text)) >= 0; }
 
+  // ขึ้นบรรทัดใหม่ในช่องของ Gemini = กดส่งทันที (ข้อความเลยขาด/เบิ้ล) → รวมเป็นบรรทัดเดียว
+  text = text.replace(/\s*\n+\s*/g, ' ').trim();
+
   function insert(ed) {
+    if (has(ed)) return;
     ed.focus();
-    try {                                   // ล้างของเดิม
+    try {                                   // ล้างของเดิม แล้วพิมพ์ครั้งเดียว
       var r = document.createRange(); r.selectNodeContents(ed);
       var s = getSelection(); s.removeAllRanges(); s.addRange(r);
+      document.execCommand('insertText', false, text);
     } catch (e) {}
-    try {                                   // วางแบบ paste → ตัวแก้ไขของ Gemini อัปเดตข้อมูลเองครบทุกบรรทัด
-      var dt = new DataTransfer(); dt.setData('text/plain', text);
-      ed.dispatchEvent(new ClipboardEvent('paste', {clipboardData: dt, bubbles: true, cancelable: true}));
-    } catch (e) {}
-    if (has(ed)) return;
-    try {                                   // สำรอง: พิมพ์ทีละบรรทัด
-      var lines = text.split('\n');
-      for (var i = 0; i < lines.length; i++) {
-        if (i) document.execCommand('insertParagraph', false, null);
-        if (lines[i]) document.execCommand('insertText', false, lines[i]);
-      }
-    } catch (e) {}
+  }
+
+  function isSend(b) {                      // ปุ่มส่ง ไม่ใช่ปุ่มหยุด (■)
+    var l = ((b.getAttribute('aria-label') || '') + ' ' + (b.className || '')).toLowerCase();
+    return !/stop|หยุด/.test(l);
   }
 
   var sent = false;
@@ -59,7 +57,7 @@
       return;
     }
     var b = find(SEND);
-    if (b && !b.disabled && b.getAttribute('aria-disabled') !== 'true') {
+    if (b && isSend(b) && !b.disabled && b.getAttribute('aria-disabled') !== 'true') {
       sent = true; b.click(); return;
     }
     if (left > 0) setTimeout(function () { trySend(left - 1); }, 300);
