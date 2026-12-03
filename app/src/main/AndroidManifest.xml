@@ -64,7 +64,7 @@
         <receiver
             android:name=".FocusWidget"
             android:exported="true"
-            android:label="ไอคอนโฟกัส">
+            android:label="โฟกัส">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
