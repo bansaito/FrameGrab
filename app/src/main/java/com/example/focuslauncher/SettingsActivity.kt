@@ -81,6 +81,24 @@ class SettingsActivity : Activity() {
             setOnClickListener { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) }
         })
 
+        val widgetIds = FocusWidget.allIds(this).filter { FocusWidget.pkgOf(this, it) != null }
+        if (widgetIds.isNotEmpty()) {
+            root.addView(TextView(this).apply {
+                text = "วิดเจ็ตบนหน้าโฮม"; textSize = 14f; setPadding(0, dp(24), 0, dp(4))
+            })
+            widgetIds.forEach { id ->
+                val pkg = FocusWidget.pkgOf(this, id)!!
+                val name = try { pm0().getApplicationLabel(pm0().getApplicationInfo(pkg, 0)).toString() } catch (_: Exception) { pkg }
+                root.addView(Button(this).apply {
+                    text = "ปรับแต่งไอคอน $name"
+                    setOnClickListener {
+                        startActivity(Intent(this@SettingsActivity, WidgetConfigActivity::class.java)
+                            .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, id))
+                    }
+                })
+            }
+        }
+
         root.addView(TextView(this).apply {
             text = "แอปที่ทำให้คุณเสียสมาธิ"; textSize = 14f
             setPadding(0, dp(24), 0, dp(8))
@@ -138,6 +156,8 @@ class SettingsActivity : Activity() {
                 rows.add(row to (label.lowercase() + " " + pkg.lowercase()))
             }
     }
+
+    private fun pm0() = packageManager
 
     private fun isA11yEnabled(): Boolean {
         val enabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false

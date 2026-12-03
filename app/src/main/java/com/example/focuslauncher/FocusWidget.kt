@@ -31,6 +31,9 @@ class FocusWidget : AppWidgetProvider() {
 
         fun pkgOf(c: Context, id: Int): String? = sp(c).getString("w_$id", null)
 
+        fun allIds(c: Context): IntArray =
+            AppWidgetManager.getInstance(c)?.getAppWidgetIds(ComponentName(c, FocusWidget::class.java)) ?: IntArray(0)
+
         fun updateAll(c: Context) {
             val m = AppWidgetManager.getInstance(c) ?: return
             m.getAppWidgetIds(ComponentName(c, FocusWidget::class.java)).forEach { update(c, m, it) }
@@ -56,8 +59,10 @@ class FocusWidget : AppWidgetProvider() {
                         .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id), flags)
             } else {
                 val gray = FocusPrefs.isDimmed(c, pkg)
-                rv.setImageViewBitmap(R.id.widgetIcon, ShortcutHelper.iconBitmap(c, pkg, gray))
-                rv.setTextViewText(R.id.widgetLabel, label)
+                val style = IconStyle.load(c, id)
+                rv.setImageViewBitmap(R.id.widgetIcon, IconStyle.render(c, pkg, style, gray))
+                rv.setTextViewText(R.id.widgetLabel, style.label?.takeIf { it.isNotBlank() } ?: label)
+                rv.setViewVisibility(R.id.widgetLabel, if (style.showLabel) android.view.View.VISIBLE else android.view.View.GONE)
                 rv.setTextColor(R.id.widgetLabel, if (gray) 0x99FFFFFF.toInt() else 0xFFFFFFFF.toInt())
                 PendingIntent.getActivity(c, id,
                     Intent(c, ShortcutActivity::class.java)
@@ -103,5 +108,6 @@ class FocusWidget : AppWidgetProvider() {
         val e = sp(c).edit()
         ids.forEach { e.remove("w_$it") }
         e.apply()
+        ids.forEach { IconStyle.delete(c, it) }
     }
 }

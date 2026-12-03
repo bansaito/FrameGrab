@@ -3,6 +3,7 @@ package com.example.focuslauncher
 import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.Intent
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
@@ -11,13 +12,22 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
+import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
+import android.widget.ScrollView
+import android.widget.SeekBar
+import android.widget.Switch
 import android.widget.TextView
 
-/** เลือกแอปให้วิดเจ็ต พร้อมช่องค้นหา */
+/**
+ * ตั้งค่าวิดเจ็ต 2 ขั้น
+ * 1) เลือกแอป (มีช่องค้นหา)
+ * 2) ปรับแต่งไอคอนแบบ Shortcut Maker: ขนาด, ชื่อ, รูปทรง, ไอคอนข้อความ/อิโมจิ
+ */
 class WidgetConfigActivity : Activity() {
 
     private var widgetId = AppWidgetManager.INVALID_APPWIDGET_ID
@@ -34,14 +44,20 @@ class WidgetConfigActivity : Activity() {
         if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) { finish(); return }
 
         all = AppList.load(this)
-        shown = all
+        val existing = FocusWidget.pkgOf(this, widgetId)
+        val app = existing?.let { p -> all.firstOrNull { it.pkg == p } }
+        if (app != null) showEditor(app) else showPicker()
+    }
 
+    // ---------- ขั้นที่ 1: เลือกแอป ----------
+    private fun showPicker() {
+        shown = all
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(28), dp(16), 0)
             fitsSystemWindows = true
         }
-        root.addView(TextView(this).apply { text = "เลือกแอปสำหรับไอคอนโฟกัส"; textSize = 22f })
+        root.addView(TextView(this).apply { text = "เลือกแอป"; textSize = 26f })
         val search = EditText(this).apply { hint = "ค้นหาแอป"; setSingleLine() }
         root.addView(search)
 
@@ -56,23 +72,143 @@ class WidgetConfigActivity : Activity() {
         root.addView(list, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
 
-        search.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-            override fun afterTextChanged(s: Editable?) {
-                shown = AppList.filter(all, s.toString())
-                adapter.notifyDataSetChanged()
-            }
+        search.addTextChangedListener(simpleWatcher {
+            shown = AppList.filter(all, it)
+            adapter.notifyDataSetChanged()
+        })
+        list.setOnItemClickListener { _, _, pos, _ -> showEditor(shown[pos]) }
+    }
+
+    // ---------- ขั้นที่ 2: ปรับแต่งไอคอน ----------
+    private fun showEditor(app: AppEntry) {
+        var style = if (FocusWidget.pkgOf(this, widgetId) == app.pkg) IconStyle.load(this, widgetId) else IconStyle()
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(20), dp(16), dp(24))
+        }
+        setContentView(ScrollView(this).apply { addView(root); fitsSystemWindows = true })
+
+        // ตัวอย่าง
+        val preview = ImageView(this)
+        val previewLabel = TextView(this).apply {
+            textSize = 15f; setTextColor(0xFFFFFFFF.toInt()); setShadowLayer(6f, 0f, 1f, 0xAA000000.toInt())
+            gravity = Gravity.CENTER
+        }
+        var previewGray = false
+        val previewBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(24), 0, dp(16))
+            background = GradientDrawable().apply { cornerRadius = dp(24).toFloat(); setColor(0xFF9EB8E8.toInt()) }
+            addView(preview, LinearLayout.LayoutParams(dp(120), dp(120)))
+            addView(previewLabel)
+        }
+        root.addView(previewBox)
+
+        fun refresh() {
+            preview.setImageBitmap(IconStyle.render(this, app.pkg, style, previewGray))
+            previewLabel.text = style.label?.takeIf { it.isNotBlank() } ?: app.label
+            previewLabel.visibility = if (style.showLabel) View.VISIBLE else View.INVISIBLE
+        }
+
+        root.addView(Switch(this).apply {
+            text = "ดูตัวอย่างตอนเปิดโฟกัส (สีเทา)"
+            setPadding(dp(4), dp(12), dp(4), dp(4))
+            setOnCheckedChangeListener { _, on -> previewGray = on; refresh() }
         })
 
-        list.setOnItemClickListener { _, _, pos, _ ->
-            val app = shown[pos]
-            FocusWidget.setPkg(this, widgetId, app.pkg)
-            FocusPrefs.setDistracting(this, app.pkg, true)
-            FocusWidget.update(this, AppWidgetManager.getInstance(this), widgetId)
-            setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
-            finish()
+        // ขนาด
+        root.addView(sectionTitle("ขนาด"))
+        val sizeText = TextView(this).apply { textSize = 15f; minWidth = dp(48); gravity = Gravity.END }
+        val seek = SeekBar(this).apply {
+            max = 70 // 50..120
+            progress = style.sizePct - 50
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                    style = style.copy(sizePct = p + 50); sizeText.text = "${p + 50}%"; refresh()
+                }
+                override fun onStartTrackingTouch(sb: SeekBar?) {}
+                override fun onStopTrackingTouch(sb: SeekBar?) {}
+            })
         }
+        sizeText.text = "${style.sizePct}%"
+        root.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(seek, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(sizeText)
+        })
+
+        // ชื่อ
+        root.addView(sectionTitle("ชื่อ"))
+        val nameEdit = EditText(this).apply {
+            setSingleLine(); hint = app.label
+            setText(style.label ?: "")
+            addTextChangedListener(simpleWatcher { style = style.copy(label = it.ifBlank { null }); refresh() })
+        }
+        val showName = Switch(this).apply {
+            isChecked = style.showLabel
+            setOnCheckedChangeListener { _, on -> style = style.copy(showLabel = on); refresh() }
+        }
+        root.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(nameEdit, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(TextView(this@WidgetConfigActivity).apply { text = "แสดง"; setPadding(dp(12), 0, dp(4), 0) })
+            addView(showName)
+        })
+
+        // รูปทรง
+        root.addView(sectionTitle("รูปทรง"))
+        val shapeRow = LinearLayout(this)
+        val shapeButtons = IconStyle.SHAPE_NAMES.mapIndexed { i, name ->
+            Button(this).apply { text = name; textSize = 13f }.also {
+                shapeRow.addView(it, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            }
+        }
+        fun markShape() = shapeButtons.forEachIndexed { i, b -> b.alpha = if (i == style.shape) 1f else 0.45f }
+        shapeButtons.forEachIndexed { i, b -> b.setOnClickListener { style = style.copy(shape = i); markShape(); refresh() } }
+        markShape()
+        root.addView(shapeRow)
+
+        // ไอคอนข้อความ/อิโมจิ
+        root.addView(sectionTitle("ไอคอนข้อความ/อิโมจิ (เว้นว่าง = ใช้ไอคอนแอป)"))
+        root.addView(EditText(this).apply {
+            setSingleLine(); hint = "เช่น 📵 หรือ TT"
+            setText(style.text)
+            addTextChangedListener(simpleWatcher { style = style.copy(text = it); refresh() })
+        })
+
+        // ปุ่มล่าง
+        root.addView(LinearLayout(this).apply {
+            setPadding(0, dp(20), 0, 0)
+            addView(Button(this@WidgetConfigActivity).apply {
+                text = "เปลี่ยนแอป"
+                setOnClickListener { showPicker() }
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(Button(this@WidgetConfigActivity).apply {
+                text = "เสร็จสิ้น"
+                setOnClickListener {
+                    FocusWidget.setPkg(this@WidgetConfigActivity, widgetId, app.pkg)
+                    IconStyle.save(this@WidgetConfigActivity, widgetId, style)
+                    FocusPrefs.setDistracting(this@WidgetConfigActivity, app.pkg, true)
+                    FocusWidget.update(this@WidgetConfigActivity, AppWidgetManager.getInstance(this@WidgetConfigActivity), widgetId)
+                    setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
+                    finish()
+                }
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        })
+
+        refresh()
+    }
+
+    private fun sectionTitle(t: String) = TextView(this).apply {
+        text = t; textSize = 14f; setPadding(dp(4), dp(18), 0, dp(4))
+    }
+
+    private fun simpleWatcher(onChange: (String) -> Unit) = object : TextWatcher {
+        override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+        override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+        override fun afterTextChanged(s: Editable?) = onChange(s?.toString() ?: "")
     }
 }
 
