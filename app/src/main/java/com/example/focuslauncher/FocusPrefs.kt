@@ -14,6 +14,9 @@ object FocusPrefs {
     private fun sp(c: Context): SharedPreferences =
         c.applicationContext.getSharedPreferences("focus", Context.MODE_PRIVATE)
 
+    fun dialogAtBottom(c: Context) = sp(c).getBoolean("dialog_bottom", false)
+    fun setDialogAtBottom(c: Context, v: Boolean) { sp(c).edit().putBoolean("dialog_bottom", v).apply() }
+
     fun isFocusOn(c: Context) = sp(c).getBoolean(KEY_ON, false)
 
     fun setFocusOn(c: Context, on: Boolean) {

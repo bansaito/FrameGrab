@@ -17,13 +17,24 @@ object FocusDialog {
         } else {
             "หยุดแอป $appLabel และแอปอื่นๆ ที่ทำให้คุณเสียสมาธิไว้ชั่วคราวในขณะนี้"
         }
-        return AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+        val dialog = AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
             .setIcon(R.drawable.ic_focus)
             .setTitle("โหมดโฟกัสเปิดอยู่")
             .setMessage(message)
-            .setCancelable(false)
+            .setCancelable(true) // แตะที่ว่างหรือกดย้อนกลับ = ไม่เปิดแอป
+            .setOnCancelListener { onOk() }
             .setNegativeButton("ใช้แอป 5 นาที") { _, _ -> onUseFiveMinutes() }
             .setPositiveButton("ตกลง") { _, _ -> onOk() }
-            .show()
+            .create()
+        dialog.setCanceledOnTouchOutside(true)
+        dialog.show()
+        // ตำแหน่ง: กลางจอแบบ Xiaomi (เปลี่ยนเป็นล่างจอได้ในหน้าตั้งค่า)
+        dialog.window?.let { w ->
+            val attrs = w.attributes
+            attrs.gravity = if (FocusPrefs.dialogAtBottom(activity)) android.view.Gravity.BOTTOM else android.view.Gravity.CENTER
+            attrs.y = 0
+            w.attributes = attrs
+        }
+        return dialog
     }
 }
