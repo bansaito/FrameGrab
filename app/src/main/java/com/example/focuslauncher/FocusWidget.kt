@@ -1,0 +1,107 @@
+package com.example.focuslauncher
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.widget.RemoteViews
+
+/**
+ * วิดเจ็ตขนาด 1x1 ที่หน้าตาเหมือนไอคอนแอป
+ * - เป็นสีเทาเฉพาะตอนเปิดโฟกัส
+ * - แตะแล้วเข้า ShortcutActivity เพื่อถามก่อนเปิดแอปจริง
+ * - ไม่มีไอคอนเล็กของแอปเราติดที่มุม (ต่างจากทางลัด)
+ */
+class FocusWidget : AppWidgetProvider() {
+
+    companion object {
+        const val ACTION_PINNED = "com.example.focuslauncher.WIDGET_PINNED"
+        const val EXTRA_PKG = "pkg"
+
+        private fun sp(c: Context) =
+            c.applicationContext.getSharedPreferences("widgets", Context.MODE_PRIVATE)
+
+        fun setPkg(c: Context, id: Int, pkg: String) {
+            sp(c).edit().putString("w_$id", pkg).commit()
+        }
+
+        fun pkgOf(c: Context, id: Int): String? = sp(c).getString("w_$id", null)
+
+        fun updateAll(c: Context) {
+            val m = AppWidgetManager.getInstance(c) ?: return
+            m.getAppWidgetIds(ComponentName(c, FocusWidget::class.java)).forEach { update(c, m, it) }
+        }
+
+        fun update(c: Context, m: AppWidgetManager, id: Int) {
+            val rv = RemoteViews(c.packageName, R.layout.widget_app)
+            val pkg = pkgOf(c, id)
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+
+            val label = pkg?.let {
+                try {
+                    c.packageManager.getApplicationLabel(c.packageManager.getApplicationInfo(it, 0)).toString()
+                } catch (_: Exception) { null }
+            }
+
+            val pi = if (pkg == null || label == null) {
+                rv.setImageViewResource(R.id.widgetIcon, R.drawable.ic_focus)
+                rv.setTextViewText(R.id.widgetLabel, "เลือกแอป")
+                PendingIntent.getActivity(c, id,
+                    Intent(c, WidgetConfigActivity::class.java)
+                        .setData(Uri.parse("focus://config/$id"))
+                        .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id), flags)
+            } else {
+                val gray = FocusPrefs.isDimmed(c, pkg)
+                rv.setImageViewBitmap(R.id.widgetIcon, ShortcutHelper.iconBitmap(c, pkg, gray))
+                rv.setTextViewText(R.id.widgetLabel, label)
+                rv.setTextColor(R.id.widgetLabel, if (gray) 0x99FFFFFF.toInt() else 0xFFFFFFFF.toInt())
+                PendingIntent.getActivity(c, id,
+                    Intent(c, ShortcutActivity::class.java)
+                        .setData(Uri.parse("focus://widget/$id"))
+                        .putExtra(ShortcutActivity.EXTRA_PKG, pkg), flags)
+            }
+            rv.setOnClickPendingIntent(R.id.widgetRoot, pi)
+            m.updateAppWidget(id, rv)
+        }
+
+        /** ขอวางวิดเจ็ตของแอปนี้ลงหน้าโฮมโดยตรง (ระบบจะถามยืนยัน) */
+        fun requestPin(c: Context, pkg: String): Boolean {
+            val m = AppWidgetManager.getInstance(c) ?: return false
+            if (!m.isRequestPinAppWidgetSupported) return false
+            val mutable = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
+            val callback = PendingIntent.getBroadcast(
+                c, pkg.hashCode(),
+                Intent(c, FocusWidget::class.java).setAction(ACTION_PINNED).putExtra(EXTRA_PKG, pkg),
+                PendingIntent.FLAG_UPDATE_CURRENT or mutable
+            )
+            return m.requestPinAppWidget(ComponentName(c, FocusWidget::class.java), null, callback)
+        }
+    }
+
+    override fun onReceive(c: Context, i: Intent) {
+        if (i.action == ACTION_PINNED) {
+            val id = i.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+            val pkg = i.getStringExtra(EXTRA_PKG)
+            if (id != AppWidgetManager.INVALID_APPWIDGET_ID && pkg != null) {
+                setPkg(c, id, pkg)
+                update(c, AppWidgetManager.getInstance(c), id)
+            }
+            return
+        }
+        super.onReceive(c, i)
+    }
+
+    override fun onUpdate(c: Context, m: AppWidgetManager, ids: IntArray) {
+        ids.forEach { update(c, m, it) }
+    }
+
+    override fun onDeleted(c: Context, ids: IntArray) {
+        val e = sp(c).edit()
+        ids.forEach { e.remove("w_$it") }
+        e.apply()
+    }
+}

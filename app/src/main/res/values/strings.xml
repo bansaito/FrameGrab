@@ -1,4 +1,5 @@
 <resources>
     <string name="app_name">Focus Launcher</string>
     <string name="a11y_desc">ใช้ตรวจว่าแอปที่ทำให้เสียสมาธิถูกเปิดอยู่หรือไม่ เพื่อแสดงหน้าต่างโหมดโฟกัส และเตือนเมื่อครบ 5 นาที แอปนี้ไม่อ่านเนื้อหาบนหน้าจอ</string>
+    <string name="widget_desc">ไอคอนแอปที่เป็นสีเทาตอนเปิดโฟกัส และถามก่อนเปิด</string>
 </resources>

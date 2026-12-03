@@ -60,6 +60,29 @@
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
+        <!-- วิดเจ็ตไอคอนแอป (ไม่มีไอคอนเล็กติดมุม) -->
+        <receiver
+            android:name=".FocusWidget"
+            android:exported="true"
+            android:label="ไอคอนโฟกัส">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/focus_widget_info" />
+        </receiver>
+
+        <activity
+            android:name=".WidgetConfigActivity"
+            android:exported="true"
+            android:label="เลือกแอป"
+            android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
         <!-- ตรวจว่าแอปไหนอยู่หน้าจอ -->
         <service
             android:name=".FocusAccessibilityService"

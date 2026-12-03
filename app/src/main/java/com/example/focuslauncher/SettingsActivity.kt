@@ -9,6 +9,11 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.widget.Button
 import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.Toast
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -67,8 +72,8 @@ class SettingsActivity : Activity() {
             setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         })
         root.addView(TextView(this).apply {
-            text = "ใช้กับหน้าโฮม Xiaomi เดิม: กด \"วางไอคอน\" ข้างแอปที่ต้องการ แล้วเอาไอคอนตัวจริงออกจากหน้าโฮม " +
-                "ไอคอนใหม่จะเป็นสีเทาตอนเปิดโฟกัส และถามก่อนเปิดแอป"
+            text = "ใช้กับหน้าโฮม Xiaomi เดิม: กด \"วางวิดเจ็ต\" ข้างแอปที่ต้องการ (หรือกดค้างหน้าโฮม → วิดเจ็ต → ไอคอนโฟกัส) " +
+                "แล้วเอาไอคอนตัวจริงออกจากหน้าโฮม วิดเจ็ตจะเป็นสีเทาตอนเปิดโฟกัส และถามก่อนเปิดแอป"
             textSize = 13f; setPadding(0, dp(16), 0, dp(4))
         })
         root.addView(Button(this).apply {
@@ -79,6 +84,17 @@ class SettingsActivity : Activity() {
         root.addView(TextView(this).apply {
             text = "แอปที่ทำให้คุณเสียสมาธิ"; textSize = 14f
             setPadding(0, dp(24), 0, dp(8))
+        })
+        val search = EditText(this).apply { hint = "ค้นหาแอป"; setSingleLine() }
+        root.addView(search)
+        val rows = mutableListOf<Pair<View, String>>()
+        search.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                val q = s.toString().trim().lowercase()
+                rows.forEach { (v, key) -> v.visibility = if (q.isEmpty() || key.contains(q)) View.VISIBLE else View.GONE }
+            }
         })
 
         val pm = packageManager
@@ -104,20 +120,22 @@ class SettingsActivity : Activity() {
                     isChecked = pkg in selected
                     setOnCheckedChangeListener { _, c -> FocusPrefs.setDistracting(this@SettingsActivity, pkg, c) }
                 }
-                if (ShortcutHelper.isSupported(this)) {
-                    row.addView(Button(this).apply {
-                        text = if (ShortcutHelper.isPinned(this@SettingsActivity, pkg)) "วางแล้ว" else "วางไอคอน"
-                        textSize = 12f
-                        setOnClickListener {
-                            if (pkg !in FocusPrefs.distracting(this@SettingsActivity)) cb.isChecked = true
-                            ShortcutHelper.requestPin(this@SettingsActivity, pkg)
-                            text = "วางแล้ว"
+                row.addView(Button(this).apply {
+                    text = "วางวิดเจ็ต"
+                    textSize = 12f
+                    setOnClickListener {
+                        if (pkg !in FocusPrefs.distracting(this@SettingsActivity)) cb.isChecked = true
+                        if (!FocusWidget.requestPin(this@SettingsActivity, pkg)) {
+                            Toast.makeText(this@SettingsActivity,
+                                "หน้าโฮมนี้ไม่รองรับการวางอัตโนมัติ: กดค้างหน้าโฮม → วิดเจ็ต → ไอคอนโฟกัส",
+                                Toast.LENGTH_LONG).show()
                         }
-                    })
-                }
+                    }
+                })
                 row.addView(cb)
                 row.setOnClickListener { cb.toggle() }
                 root.addView(row)
+                rows.add(row to (label.lowercase() + " " + pkg.lowercase()))
             }
     }
 

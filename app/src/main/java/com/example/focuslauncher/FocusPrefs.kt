@@ -22,6 +22,7 @@ object FocusPrefs {
         sp(c).all.keys.filter { it.startsWith(GRACE_PREFIX) }.forEach { e.remove(it) }
         e.apply()
         ShortcutHelper.refresh(c)
+        FocusWidget.updateAll(c)
     }
 
     fun distracting(c: Context): Set<String> =
@@ -32,6 +33,7 @@ object FocusPrefs {
         if (selected) set.add(pkg) else set.remove(pkg)
         sp(c).edit().putStringSet(KEY_APPS, set).commit()
         ShortcutHelper.refresh(c)
+        FocusWidget.updateAll(c)
     }
 
     /** แอปนี้ควรแสดงเป็นสีเทาไหม */

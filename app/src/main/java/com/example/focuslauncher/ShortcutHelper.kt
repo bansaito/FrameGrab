@@ -59,7 +59,7 @@ object ShortcutHelper {
             .build()
     }
 
-    private fun iconBitmap(c: Context, pkg: String, gray: Boolean): Bitmap {
+    fun iconBitmap(c: Context, pkg: String, gray: Boolean): Bitmap {
         val d = c.packageManager.getApplicationIcon(pkg)
         val size = 192
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
