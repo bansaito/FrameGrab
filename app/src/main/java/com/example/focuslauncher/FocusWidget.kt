@@ -20,6 +20,18 @@ class FocusWidget : AppWidgetProvider() {
 
     companion object {
         const val ACTION_PINNED = "com.example.focuslauncher.WIDGET_PINNED"
+        const val ACTION_REFRESH = "com.example.focuslauncher.WIDGET_REFRESH"
+
+        /** ตั้งเวลาให้ไอคอนกลับเป็นสีเทาเมื่อหมด 5 นาที (เผื่อไม่ได้เปิดการตรวจจับแอป) */
+        fun scheduleRefresh(c: Context, atMillis: Long) {
+            val am = c.getSystemService(android.app.AlarmManager::class.java) ?: return
+            val pi = PendingIntent.getBroadcast(
+                c, 9001,
+                Intent(c, FocusWidget::class.java).setAction(ACTION_REFRESH),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            am.setAndAllowWhileIdle(android.app.AlarmManager.RTC, atMillis, pi)
+        }
         const val EXTRA_PKG = "pkg"
 
         private fun sp(c: Context) =
@@ -115,6 +127,7 @@ class FocusWidget : AppWidgetProvider() {
     }
 
     override fun onReceive(c: Context, i: Intent) {
+        if (i.action == ACTION_REFRESH) { updateAll(c); return }
         if (i.action == ACTION_PINNED) {
             val id = i.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
             val pkg = i.getStringExtra(EXTRA_PKG)

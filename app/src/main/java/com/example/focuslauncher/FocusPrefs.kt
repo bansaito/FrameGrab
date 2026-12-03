@@ -36,13 +36,22 @@ object FocusPrefs {
         FocusWidget.updateAll(c)
     }
 
-    /** แอปนี้ควรแสดงเป็นสีเทาไหม */
-    fun isDimmed(c: Context, pkg: String) = isFocusOn(c) && pkg in distracting(c)
+    /** แอปนี้ควรแสดงเป็นสีเทาไหม (ระหว่างใช้ 5 นาทีจะเป็นสีปกติ) */
+    fun isDimmed(c: Context, pkg: String) =
+        isFocusOn(c) && pkg in distracting(c) && System.currentTimeMillis() >= graceUntil(c, pkg)
 
     fun graceUntil(c: Context, pkg: String) = sp(c).getLong(GRACE_PREFIX + pkg, 0L)
 
     fun grantGrace(c: Context, pkg: String) {
-        sp(c).edit().putLong(GRACE_PREFIX + pkg, System.currentTimeMillis() + GRACE_MS).apply()
+        val until = System.currentTimeMillis() + GRACE_MS
+        sp(c).edit().putLong(GRACE_PREFIX + pkg, until).commit()
+        FocusWidget.updateAll(c)
+        FocusWidget.scheduleRefresh(c, until + 1000)
+    }
+
+    fun clearGrace(c: Context, pkg: String) {
+        sp(c).edit().remove(GRACE_PREFIX + pkg).commit()
+        FocusWidget.updateAll(c)
     }
 
     /** ใช้ช่วงผ่อนผันไปแล้วและหมดเวลา (ใช้เปลี่ยนข้อความเป็น "ครบ 5 นาทีแล้ว") */

@@ -41,6 +41,17 @@ class FocusAccessibilityService : AccessibilityService() {
     private fun checkAndBlock(pkg: String) {
         if (pkg == packageName || BlockActivity.showing) return
         if (!FocusPrefs.isBlocked(this, pkg)) return
+
+        val until = FocusPrefs.graceUntil(this, pkg)
+        if (until > 0) {
+            FocusPrefs.clearGrace(this, pkg) // ไอคอนกลับเป็นสีเทา
+            if (System.currentTimeMillis() - until < 60_000) {
+                // เพิ่งครบ 5 นาทีขณะใช้งานอยู่: พากลับหน้าโฮมเลย
+                performGlobalAction(GLOBAL_ACTION_HOME)
+                android.widget.Toast.makeText(this, "ครบ 5 นาทีแล้ว กลับไปโฟกัสกัน", android.widget.Toast.LENGTH_LONG).show()
+                return
+            }
+        }
         startActivity(Intent(this, BlockActivity::class.java).apply {
             putExtra(BlockActivity.EXTRA_PKG, pkg)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
