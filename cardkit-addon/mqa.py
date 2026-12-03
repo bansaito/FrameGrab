@@ -46,7 +46,8 @@ KEYS = {"inline": "mqa_inline", "inline_stealth": "mqa_inline_stealth",
         "auto_ignore_move": "auto_start_ignore_mouse_move", "find_replace": "review_find_replace",
         "next_marker": "next_question_marker", "next_fade": "next_marker_fade",
         "next_scroll": "next_question_scroll", "due_dialog": "set_due_easy_dialog",
-        "decks_hover_hide": "decks_hover_hide", "decks_keep_unhidden": "decks_keep_unhidden_empty"}
+        "decks_hover_hide": "decks_hover_hide", "decks_keep_unhidden": "decks_keep_unhidden_empty",
+        "zoom_keep": "review_zoom_keep"}
 
 TAG_NEW = "แยกข้อ::ใหม่"
 TAG_ORIG = "แยกข้อ::ต้นฉบับ"
@@ -68,7 +69,7 @@ DEFAULT_ON = {"inline", "inline_stealth", "inline_hidebtn", "inline_accordion",
               "deck_tree", "mac_menubar_fix", "mac_emoji_fix", "deck_scroll", "word_split",
               "decks_hide_empty", "decks_hover_hide", "auto_start", "auto_next", "wrong_move", "web_search",
               "decks_keep_round", "due_button", "auto_ignore_move", "find_replace", "next_marker",
-              "next_fade", "next_scroll", "due_dialog", "decks_keep_unhidden"}
+              "next_fade", "next_scroll", "due_dialog", "decks_keep_unhidden", "zoom_keep"}
 
 
 def on(feature):
@@ -987,6 +988,8 @@ OPTIONS = [
     ("web_search", "คลิกขวา → ค้นหา / สร้างภาพ (ตั้งเองได้)",
      "เลือกข้อความแล้วคลิกขวา มี \"🔍 ค้นหาในเว็บ\" และ \"🎨 สร้างภาพ\" (Gemini) "
      "· เพิ่ม/แก้บรรทัดและ prompt เองได้ที่ \"แก้เมนูคลิกขวา…\"", None),
+    ("zoom_keep", "หน้าท่อง: จำการซูมไว้ใช้ทุกการ์ด",
+     "ถ่างนิ้ว / ⌘+ลูกกลิ้ง / ⌘= ⌘- แล้วการ์ดถัดไปขนาดเท่าเดิม · ⌘0 = กลับ 100% · หน้า Decks ไม่โดนซูมด้วย", None),
     ("decks_keep_unhidden", "deck ที่ไม่ได้กดซ่อนเอง แสดงเสมอ (ถึงจะเป็น 0)",
      "ซ่อนเฉพาะ deck ที่กดลูกตาซ่อนเอง · ปิด = ซ่อน deck ที่ไม่มีการ์ดด้วย", "decks_hide_empty"),
     ("decks_keep_round", "deck ในชุด Rounds เดียวกันไม่ซ่อน",
@@ -1145,7 +1148,7 @@ _move_act = None
 GROUPS = [
     ("📝 การ์ดข้อสอบ", ["inline", "inline_stealth", "inline_hidebtn", "inline_accordion", "click_choice",
                        "next_marker", "next_fade", "next_scroll", "wrong_move", "choice_noframe", "compact_answer", "split_tool", "word_split"]),
-    ("✏️ ทบทวน / แก้ไข", ["keep_scroll", "edit_here", "deck_tree", "web_search", "due_button", "due_dialog", "find_replace"]),
+    ("✏️ ทบทวน / แก้ไข", ["keep_scroll", "zoom_keep", "edit_here", "deck_tree", "web_search", "due_button", "due_dialog", "find_replace"]),
     ("🗂 หน้า Decks", ["decks_hide_empty", "decks_keep_unhidden", "decks_keep_round", "decks_hover_hide", "decks_rounds_only", "deck_scroll",
                       "auto_start", "auto_ignore_move", "auto_next"]),
     ("🖱 เมาส์ / แป้นพิมพ์", ["mouse_back", "mouse_mid_quote", "shift_quote", "hover_open"]),

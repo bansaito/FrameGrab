@@ -18,6 +18,7 @@ from . import bubble  # noqa: F401  (ปุ่มลอย Rounds แบบม�
 from . import decktree  # noqa: F401  (Choose Deck แบบต้นไม้)
 from . import macfix  # noqa: F401  (Mac: กันแถบเมนูหาย)
 from . import scrollkeep  # noqa: F401  (หน้า Decks จำตำแหน่งเลื่อน)
+from . import zoomkeep  # noqa: F401  (หน้าท่องจำการซูม)
 from . import wordsplit  # noqa: F401  (การ์ดคำศัพท์แยกหน้า/หลัง)
 from . import deckfilter  # noqa: F401  (หน้า Decks ไม่รก)
 from . import autostart  # noqa: F401  (นับ 3 วิแล้วท่อง + ท่องจบไป deck ถัดไป)

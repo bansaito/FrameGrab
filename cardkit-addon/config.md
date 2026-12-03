@@ -80,6 +80,8 @@
 
 **decks_hide_empty** – หน้า Decks ซ่อน deck ที่ไม่มีการ์ดวันนี้ (มีปุ่ม "แสดงทั้งหมด" ท้ายตาราง) (true/false)
 
+**review_zoom_keep** – หน้าท่องจำการซูมไว้ใช้ทุกการ์ด (ถ่างนิ้ว / ⌘+ลูกกลิ้ง / ⌘= ⌘-) (true/false) · **review_zoom** = ขนาดที่จำไว้ (1.0 = 100%)
+
 **decks_keep_unhidden_empty** – deck ที่ไม่ได้กดซ่อนเอง แสดงเสมอแม้ไม่มีการ์ด (false = ซ่อน deck ที่เป็น 0 ด้วย) (true/false)
 
 **decks_rounds_only** – หน้า Decks แสดงเฉพาะ deck ในชุด Rounds (true/false)
