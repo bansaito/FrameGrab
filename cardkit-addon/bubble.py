@@ -90,6 +90,7 @@ class Bubble(QWidget):
         self.setToolTip("📚 Rounds · คลิก = เมนู · ลากเพื่อย้าย")
         self.done = False
         self.progress = -1.0
+        self.auto_p = -1.0           # นับถอยหลังเข้าท่องเอง (0..1) · -1 = ไม่นับ
         self.round_total = 0
         self.opacity = 1.0
         self._press = None
@@ -150,6 +151,13 @@ class Bubble(QWidget):
             pen.setCapStyle(Qt.PenCapStyle.RoundCap)
             p.setPen(pen)
             p.drawArc(r.adjusted(2, 2, -2, -2), 90 * 16, int(-360 * 16 * self.progress))
+        if self.auto_p >= 0:                       # วงแหวนเขียวนับถอยหลังเข้าท่องเอง
+            pen = QPen(QColor("#22c55e"), 3)
+            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            p.setPen(pen)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.setOpacity(1.0)
+            p.drawArc(r.adjusted(1, 1, -1, -1), 90 * 16, int(-360 * 16 * self.auto_p))
         p.setPen(QColor("white"))
         f = p.font()
         f.setPointSize(14)

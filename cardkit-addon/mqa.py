@@ -47,7 +47,9 @@ KEYS = {"inline": "mqa_inline", "inline_stealth": "mqa_inline_stealth",
         "next_marker": "next_question_marker", "next_fade": "next_marker_fade",
         "next_scroll": "next_question_scroll", "due_dialog": "set_due_easy_dialog",
         "decks_hover_hide": "decks_hover_hide", "decks_keep_unhidden": "decks_keep_unhidden_empty",
-        "zoom_keep": "review_zoom_keep"}
+        "zoom_keep": "review_zoom_keep",
+        "auto_ind_bar": "auto_ind_bar", "auto_ind_bubble": "auto_ind_bubble",
+        "auto_ind_toolbar": "auto_ind_toolbar", "auto_ind_pill": "auto_ind_pill"}
 
 TAG_NEW = "แยกข้อ::ใหม่"
 TAG_ORIG = "แยกข้อ::ต้นฉบับ"
@@ -69,7 +71,7 @@ DEFAULT_ON = {"inline", "inline_stealth", "inline_hidebtn", "inline_accordion",
               "deck_tree", "mac_menubar_fix", "mac_emoji_fix", "deck_scroll", "word_split",
               "decks_hide_empty", "decks_hover_hide", "auto_start", "auto_next", "wrong_move", "web_search",
               "decks_keep_round", "due_button", "auto_ignore_move", "find_replace", "next_marker",
-              "next_fade", "next_scroll", "due_dialog", "decks_keep_unhidden", "zoom_keep"}
+              "next_fade", "next_scroll", "due_dialog", "decks_keep_unhidden", "zoom_keep", "auto_ind_bar"}
 
 
 def on(feature):
@@ -974,9 +976,17 @@ OPTIONS = [
     ("decks_rounds_only", "หน้า Decks: แสดงเฉพาะ deck ในชุด Rounds",
      "deck ที่ไม่ได้อยู่ในชุดไหนเลยจะถูกซ่อน (ยังไม่ได้ตั้งชุด = แสดงทั้งหมด)", None),
     ("auto_start", "ไม่แตะอะไร → เข้าท่องเอง",
-     "อยู่หน้า Decks แล้วไม่แตะอะไร: รอครู่หนึ่ง → เส้นเขียววิ่งรอบ deck ที่การ์ดเยอะสุด (เท่ากัน = อันบน) → เข้าท่อง "
+     "อยู่หน้า Decks แล้วไม่แตะอะไร: รอครู่หนึ่ง → นับถอยหลัง (เลือกแบบป้ายได้ข้างล่าง) แล้วเข้า deck ที่การ์ดเยอะสุด (เท่ากัน = อันบน) → เข้าท่อง "
      "· ขยับเมาส์/คลิก/เลื่อน/กดปุ่ม = เริ่มนับใหม่ · Esc = หยุดจนกว่าจะออกจากหน้านี้ "
      "· ไม่นับตอน sync หรือมีหน้าต่างอื่นอยู่ข้างหน้า", None),
+    ("auto_ind_bar", "ป้ายนับ: แถบบางขอบบนหน้าต่าง",
+     "ไม่ขึ้นกับแถว deck · ไม่เลื่อนหน้า · ไม่มีตัวหนังสือ", "auto_start"),
+    ("auto_ind_bubble", "ป้ายนับ: วงแหวนบนปุ่มลอย",
+     "ใช้ปุ่มลอย Rounds ที่มีอยู่ · กดปุ่มระหว่างนับ = เข้าเลย", "auto_start"),
+    ("auto_ind_toolbar", "ป้ายนับ: ขีดใต้คำ Decks บนแถบด้านบน",
+     "อยู่นอกหน้า deck · เล็ก อาจไม่ทันสังเกต", "auto_start"),
+    ("auto_ind_pill", "ป้ายนับ: ป้ายเล็กกลางล่าง ▶ ชื่อ deck",
+     "บอกว่าจะเข้า deck ไหน", "auto_start"),
     ("auto_ignore_move", "ขยับเมาส์ไม่นับว่าแตะ",
      "เริ่มนับใหม่เฉพาะตอนคลิก / เลื่อน / กดปุ่ม · ปิด = ขยับเมาส์ก็เริ่มนับใหม่", "auto_start"),
     ("auto_next", "ท่องจบ deck แล้วเข้า deck ถัดไปในชุดเอง",
@@ -1043,8 +1053,19 @@ class SettingsDialog(QDialog):
             box.setStyleSheet(f"margin-left: {indent}px;")
             note.setContentsMargins(24 + indent, 0, 0, 10)
             note.setStyleSheet("color: gray;")
-            lay.addWidget(box)
-            lay.addWidget(note)
+            if key.startswith("auto_ind_"):          # ป้ายนับถอยหลัง: มีอนิเมชันตัวอย่างข้าง ๆ
+                from .autoind import Preview
+                prow = QHBoxLayout()
+                col = QVBoxLayout()
+                col.addWidget(box)
+                col.addWidget(note)
+                prow.addLayout(col, 1)
+                pv = Preview(key)
+                prow.addWidget(pv)
+                lay.addLayout(prow)
+            else:
+                lay.addWidget(box)
+                lay.addWidget(note)
             self.boxes[key] = box
             if parent_key:
                 parent = self.boxes[parent_key]
@@ -1073,7 +1094,7 @@ class SettingsDialog(QDialog):
                 self.wait.setSuffix(" วิ")
                 row.addWidget(self.wait)
                 row.addSpacing(14)
-                row.addWidget(QLabel("เส้นเขียววิ่ง"))
+                row.addWidget(QLabel("นับถอยหลัง"))
                 self.secs = QSpinBox()
                 self.secs.setRange(1, 60)
                 self.secs.setValue(int(c.get("auto_start_seconds", 3) or 3))
@@ -1150,7 +1171,8 @@ GROUPS = [
                        "next_marker", "next_fade", "next_scroll", "wrong_move", "choice_noframe", "compact_answer", "split_tool", "word_split"]),
     ("✏️ ทบทวน / แก้ไข", ["keep_scroll", "zoom_keep", "edit_here", "deck_tree", "web_search", "due_button", "due_dialog", "find_replace"]),
     ("🗂 หน้า Decks", ["decks_hide_empty", "decks_keep_unhidden", "decks_keep_round", "decks_hover_hide", "decks_rounds_only", "deck_scroll",
-                      "auto_start", "auto_ignore_move", "auto_next"]),
+                      "auto_start", "auto_ind_bar", "auto_ind_bubble", "auto_ind_toolbar", "auto_ind_pill",
+                      "auto_ignore_move", "auto_next"]),
     ("🖱 เมาส์ / แป้นพิมพ์", ["mouse_back", "mouse_mid_quote", "shift_quote", "hover_open"]),
     ("🍎 Mac", ["mac_menubar_fix", "mac_emoji_fix"]),
 ]
@@ -1239,7 +1261,7 @@ def _add_time_menus(sub):
     from aqt.qt import QActionGroup
     for cfg_key, label, default, choices in (
             ("auto_start_delay", "⏳ รอก่อนเริ่ม", 3, (0, 1, 2, 3, 5, 10, 15, 30)),
-            ("auto_start_seconds", "🟢 เส้นเขียววิ่ง", 3, (1, 2, 3, 5, 10, 15, 30))):
+            ("auto_start_seconds", "🟢 นับถอยหลัง", 3, (1, 2, 3, 5, 10, 15, 30))):
         m = sub.addMenu("      " + label)
         grp = QActionGroup(m)
         grp.setExclusive(True)
@@ -1286,7 +1308,7 @@ def _set_countdown_secs():
     run = QSpinBox(); run.setRange(1, 60); run.setSuffix(" วิ")
     run.setValue(int(c.get("auto_start_seconds", 3) or 3))
     form.addRow("รอก่อนเริ่ม:", wait)
-    form.addRow("เส้นเขียววิ่ง:", run)
+    form.addRow("นับถอยหลัง:", run)
     bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
     bb.accepted.connect(d.accept)
     bb.rejected.connect(d.reject)

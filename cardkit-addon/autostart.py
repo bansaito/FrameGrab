@@ -2,12 +2,12 @@
 เข้าท่องอัตโนมัติ (ระบบใหม่ · ตัวจับเวลาอยู่ฝั่ง Anki ไม่ขึ้นกับหน้าเว็บ)
 
   อยู่หน้า Decks แล้ว "ไม่แตะอะไรเลย"
-     รอ (auto_start_delay วิ)  →  เส้นเขียววิ่งรอบแถว deck (auto_start_seconds วิ)  →  เข้าท่อง
+     รอ (auto_start_delay วิ)  →  ป้ายนับถอยหลัง (auto_start_seconds วิ · autoind.py)  →  เข้าท่อง
   • ขยับเมาส์ / คลิก / เลื่อน / กดปุ่ม = เริ่มนับใหม่ (ไม่ใช่ยกเลิกถาวร)
   • Esc = หยุดนับ จนกว่าจะออกไปหน้าอื่นแล้วกลับมา
   • ไม่นับตอน sync/โหลด หรือมีหน้าต่างอื่นอยู่ด้านหน้า (Add, Browse …)
   • deck ที่เลือก: การ์ดเยอะสุด (เท่ากัน = อันบนสุด) · เฉพาะที่โชว์อยู่ (ไม่ซ่อน / ไม่อยู่ใต้ deck ที่พับ)
-  • เส้นเขียวเป็นแค่ภาพ ถ้าวาดไม่ขึ้นก็ยังเข้าท่องได้                              สวิตช์ auto_start_countdown
+  • ป้ายนับเป็นแค่ภาพ ถ้าไม่ขึ้นก็ยังเข้าท่องได้                                    สวิตช์ auto_start_countdown
 
   ท่องจบ deck → เข้า deck ถัดไปเอง (ในชุด Rounds เดียวกัน · ไม่อยู่ในชุด = deck ไหนก็ได้)   สวิตช์ auto_next_deck
 """
@@ -20,6 +20,7 @@ import os
 from aqt.qt import QApplication, QDialog, QEvent, QMainWindow, QObject, Qt, QTimer
 from aqt.utils import tooltip
 
+from . import autoind
 from .mqa import ADDON, cfg, on
 
 TICK_MS = 200
@@ -187,41 +188,8 @@ def _busy():
         return False
 
 
-# ---------------------------------------------------------------- เส้นเขียว (แค่ภาพ)
+# ---------------------------------------------------------------- ป้ายนับถอยหลัง → autoind.py
 
-_DRAW_JS = r"""
-(function(did, ms){
-  var old = document.getElementById('ck-run'); if (old) old.remove();
-  var tr = document.getElementById(String(did)); if (!tr) return;
-  var r = tr.getBoundingClientRect();
-  // ไม่เลื่อนหน้าให้ (เดิมเลื่อนไปหา deck → หน้ากระโดดทุกครั้งที่นับใหม่) · deck อยู่นอกจอ = แถบเขียวที่ขอบจอแทน
-  var off = r.bottom < 0 ? 'top' : (r.top > window.innerHeight ? 'bottom' : '');
-  if (!document.getElementById('ck-run-css')) {
-    var st = document.createElement('style'); st.id = 'ck-run-css';
-    st.textContent = "@property --ckp{syntax:'<angle>';inherits:false;initial-value:0deg}"
-      + "@keyframes ckfill{to{--ckp:360deg}}"
-      + "#ck-run{position:absolute;pointer-events:none;border-radius:10px;padding:2px;z-index:9999;"
-      + "background:conic-gradient(from -90deg,#22c55e var(--ckp),rgba(34,197,94,.12) 0);"
-      + "-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);"
-      + "-webkit-mask-composite:xor;mask-composite:exclude}"
-      + "@keyframes ckbar{from{transform:scaleX(0)}to{transform:scaleX(1)}}"
-      + "#ck-run.ck-edge{position:fixed;left:0;right:0;height:3px;padding:0;border-radius:0;-webkit-mask:none;"
-      + "background:#22c55e;transform-origin:left}";
-    document.head.appendChild(st);
-  }
-  var o = document.createElement('div'); o.id = 'ck-run';
-  if (off) {
-    o.className = 'ck-edge'; o.style[off] = '0';
-    o.style.animation = 'ckbar ' + (ms / 1000) + 's linear forwards';
-    document.body.appendChild(o); return;
-  }
-  o.style.left = (r.left + window.scrollX - 4) + 'px'; o.style.top = (r.top + window.scrollY - 3) + 'px';
-  o.style.width = (r.width + 4) + 'px'; o.style.height = (r.height + 2) + 'px';
-  o.style.animation = 'ckfill ' + (ms / 1000) + 's linear forwards';
-  document.body.appendChild(o);
-})(%d, %d);
-"""
-_CLEAR_JS = "(function(){var o=document.getElementById('ck-run'); if(o) o.remove();})();"
 
 
 def _eval(js):
@@ -264,7 +232,7 @@ class _Auto(QObject):
 
     def _end_run(self):
         if self.phase == "run":
-            _eval(_CLEAR_JS)
+            autoind.ind().stop()
         self.phase = "idle"
         self.run_did = None
 
@@ -303,10 +271,10 @@ class _Auto(QObject):
                 _log("ไม่มี deck ที่มีการ์ดโชว์อยู่")
                 self.last_input = now        # ไม่มี deck ให้เข้า → รอรอบหน้า
                 return
-            _log(f"เริ่มเส้นเขียว deck {c[0][0]} ({c[0][1]} ใบ)")
+            _log(f"เริ่มนับ deck {c[0][0]} ({c[0][1]} ใบ)")
             run = _secs("auto_start_seconds", 3, 1)
             self.phase, self.run_did, self.run_end = "run", c[0][0], now + run
-            _eval(_DRAW_JS % (self.run_did, run * 1000))
+            autoind.ind().start(self.run_did, run)
         elif now >= self.run_end:
             did = self.run_did
             self._end_run()
@@ -328,6 +296,13 @@ class _Auto(QObject):
                 except Exception:
                     pass
             self.reset()
+        elif t == QEvent.Type.MouseButtonPress and self.phase == "run" and self._is_bubble(obj):
+            did = self.run_did                       # กดปุ่มลอยระหว่างนับ = เข้าเลย
+            self._end_run()
+            self.timer.stop()
+            _log(f"กดปุ่มลอย → เข้าท่อง deck {did}")
+            QTimer.singleShot(0, lambda: _start(did))
+            return True
         elif t in (QEvent.Type.MouseButtonPress, QEvent.Type.Wheel):
             _log("แตะ: คลิก/เลื่อน")
             self.reset()
@@ -341,6 +316,17 @@ class _Auto(QObject):
                 _log("แตะ: ขยับเมาส์")
                 self.reset()
         return False
+
+
+    @staticmethod
+    def _is_bubble(obj):
+        if not on("auto_ind_bubble"):
+            return False
+        try:
+            from . import bubble
+            return obj is not None and obj is bubble._bubble
+        except Exception:
+            return False
 
 
 _auto = None
@@ -372,11 +358,7 @@ def _on_profile_open():
 
 
 def _on_render(deck_browser):
-    # หน้าถูกวาดใหม่ระหว่างเส้นวิ่ง (sync / refresh) → วาดเส้นใหม่ตามเวลาที่เหลือ
-    if _auto is not None and _auto.phase == "run" and _auto.run_did:
-        left = max(200, int((_auto.run_end - time.monotonic()) * 1000))
-        did = _auto.run_did
-        QTimer.singleShot(50, lambda: _eval(_DRAW_JS % (did, left)))
+    pass                                           # ป้ายนับถอยหลังอยู่นอกหน้าเว็บ → วาดหน้าใหม่ก็ไม่หาย
 
 
 # ---------------------------------------------------------------- ท่องจบ → deck ถัดไป
