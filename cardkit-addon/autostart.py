@@ -194,7 +194,8 @@ _DRAW_JS = r"""
   var old = document.getElementById('ck-run'); if (old) old.remove();
   var tr = document.getElementById(String(did)); if (!tr) return;
   var r = tr.getBoundingClientRect();
-  if (r.top < 0 || r.bottom > window.innerHeight) { tr.scrollIntoView({block: 'center'}); r = tr.getBoundingClientRect(); }
+  // ไม่เลื่อนหน้าให้ (เดิมเลื่อนไปหา deck → หน้ากระโดดทุกครั้งที่นับใหม่) · deck อยู่นอกจอ = แถบเขียวที่ขอบจอแทน
+  var off = r.bottom < 0 ? 'top' : (r.top > window.innerHeight ? 'bottom' : '');
   if (!document.getElementById('ck-run-css')) {
     var st = document.createElement('style'); st.id = 'ck-run-css';
     st.textContent = "@property --ckp{syntax:'<angle>';inherits:false;initial-value:0deg}"
@@ -202,10 +203,18 @@ _DRAW_JS = r"""
       + "#ck-run{position:absolute;pointer-events:none;border-radius:10px;padding:2px;z-index:9999;"
       + "background:conic-gradient(from -90deg,#22c55e var(--ckp),rgba(34,197,94,.12) 0);"
       + "-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);"
-      + "-webkit-mask-composite:xor;mask-composite:exclude}";
+      + "-webkit-mask-composite:xor;mask-composite:exclude}"
+      + "@keyframes ckbar{from{transform:scaleX(0)}to{transform:scaleX(1)}}"
+      + "#ck-run.ck-edge{position:fixed;left:0;right:0;height:3px;padding:0;border-radius:0;-webkit-mask:none;"
+      + "background:#22c55e;transform-origin:left}";
     document.head.appendChild(st);
   }
   var o = document.createElement('div'); o.id = 'ck-run';
+  if (off) {
+    o.className = 'ck-edge'; o.style[off] = '0';
+    o.style.animation = 'ckbar ' + (ms / 1000) + 's linear forwards';
+    document.body.appendChild(o); return;
+  }
   o.style.left = (r.left + window.scrollX - 4) + 'px'; o.style.top = (r.top + window.scrollY - 3) + 'px';
   o.style.width = (r.width + 4) + 'px'; o.style.height = (r.height + 2) + 'px';
   o.style.animation = 'ckfill ' + (ms / 1000) + 's linear forwards';
