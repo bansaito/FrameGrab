@@ -103,6 +103,34 @@ def _shift_quote_on():
         return True
 
 
+def _cmd_shortcut(ev, t):
+    """⌘/Ctrl + ตัวอักษร ตอนแป้นเป็นไทย (เช่น ⌘Z = Undo) → หาคำสั่งในเมนู Anki ที่ใช้ปุ่มนั้นแล้วสั่งให้"""
+    mods = ev.modifiers()
+    if not (mods & Qt.KeyboardModifier.ControlModifier) or mods & Qt.KeyboardModifier.AltModifier:
+        return False
+    if Qt.Key.Key_A <= ev.key() <= Qt.Key.Key_Z:
+        return False                             # Qt จับตัวอังกฤษได้อยู่แล้ว → ให้คีย์ลัดเดิมทำงาน
+    key = latin(ev)
+    if not key or not key.isalpha():
+        return False
+    from aqt.qt import QAction, QApplication, QKeyCombination, QKeySequence, QLineEdit, QPlainTextEdit, QTextEdit
+    if isinstance(QApplication.focusWidget(), (QLineEdit, QTextEdit, QPlainTextEdit)):
+        return False                             # กำลังพิมพ์ในช่อง → ให้ช่องจัดการเอง
+    keep = mods & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier
+                   | Qt.KeyboardModifier.MetaModifier)
+    want = QKeySequence(QKeyCombination(keep, Qt.Key(ord(key))))
+    for a in mw.findChildren(QAction):
+        if not a.isEnabled():
+            continue
+        if any(sc.matches(want) == QKeySequence.SequenceMatch.ExactMatch for sc in a.shortcuts()):
+            if t == QEvent.Type.ShortcutOverride:
+                ev.accept()
+            elif not ev.isAutoRepeat():
+                a.trigger()
+            return True
+    return False
+
+
 class _Filter(QObject):
     def eventFilter(self, obj, ev):
         t = ev.type()
@@ -121,6 +149,8 @@ class _Filter(QObject):
         try:
             if mw is None or not mw.isActiveWindow():
                 return False
+            if _cmd_shortcut(ev, t):
+                return True
             if ev.modifiers() & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier
                                  | Qt.KeyboardModifier.MetaModifier):
                 return False

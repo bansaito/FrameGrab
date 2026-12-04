@@ -73,9 +73,12 @@ class _Filter(QObject):
         t = ev.type()
         if t not in (QEvent.Type.Wheel, QEvent.Type.NativeGesture):
             return False
-        if not _active() or not _in_web(obj):
+        if not _active():
             return False
         if t == QEvent.Type.NativeGesture:
+            # Mac: ถ่างนิ้วส่งเข้าหน้าต่าง (ไม่ใช่ตัวเว็บ) → ดูว่านิ้วอยู่เหนือหน้าการ์ดไหม
+            if not (_in_web(obj) or _over_web()):
+                return False
             try:
                 if ev.gestureType() == Qt.NativeGestureType.ZoomNativeGesture:
                     _set(mw.web.zoomFactor() * (1.0 + ev.value()))
@@ -85,11 +88,23 @@ class _Filter(QObject):
             except Exception:
                 pass
             return False
+        if not _in_web(obj):
+            return False
         if ev.modifiers() & Qt.KeyboardModifier.ControlModifier:
             dy = ev.angleDelta().y()
             if dy:
                 _set(round(mw.web.zoomFactor() + (0.1 if dy > 0 else -0.1), 2))
             return True
+        return False
+
+
+def _over_web():
+    try:
+        from aqt.qt import QCursor
+        if not mw.isActiveWindow():
+            return False
+        return mw.web.rect().contains(mw.web.mapFromGlobal(QCursor.pos()))
+    except Exception:
         return False
 
 
