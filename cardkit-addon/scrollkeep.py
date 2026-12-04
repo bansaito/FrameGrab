@@ -7,40 +7,63 @@ from aqt import gui_hooks
 
 from .mqa import on
 
-_st = {"y": 0}
+_st = {"y": 0, "did": 0, "off": 0}
 
+# จำ "แถว deck บนสุดที่เห็น + ระยะ" (ไม่ใช่แค่ตัวเลข y) → แถวถูกซ่อน/หน้าวาดใหม่ก็กลับมาตรงเดิม
+# จำเฉพาะตอนผู้ใช้เลื่อนเอง (ไม่จำตอนโปรแกรมเลื่อน → ไม่วนกระโดดไปมา)
 _JS = r"""
-(function(y){
+(function(y, did, off){
+  function anchor(){
+    var rows = document.querySelectorAll('tr[id]');
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i]; if (!r.offsetParent || !/^\d+$/.test(r.id)) continue;
+      var b = r.getBoundingClientRect(); if (b.bottom > 0) return [r.id, Math.round(b.top)];
+    }
+    return [0, 0];
+  }
   if (!window.__ckDbSy) {
     window.__ckDbSy = 1;
     var tm = null;
+    ['wheel','keydown','mousedown','touchstart'].forEach(function(ev){
+      window.addEventListener(ev, function(){ window.__ckDbUser = Date.now(); }, {capture: true, passive: true});
+    });
     window.addEventListener('scroll', function(){
+      if (!window.__ckDbUser || Date.now() - window.__ckDbUser > 1500) return;   // โปรแกรมเลื่อน → ไม่จำ
       clearTimeout(tm);
       tm = setTimeout(function(){
-        if (window.__ckDbReady) pycmd('ck_dbsy:' + Math.round(window.scrollY));
+        var a = anchor();
+        pycmd('ck_dbsy:' + Math.round(window.scrollY) + ':' + a[0] + ':' + a[1]);
       }, 200);
     }, {passive: true});
   }
-  // ระหว่างเลื่อนคืน ไม่รายงานค่า (กันค่า 0 ตอนวาดหน้าใหม่) จนกว่าผู้ใช้จะแตะ/เลื่อนเอง
-  window.__ckDbReady = false;
-  setTimeout(function(){ window.__ckDbReady = true; }, 1100);
-  var moved = false;
-  ['wheel','keydown','mousedown','touchstart'].forEach(function(ev){
-    window.addEventListener(ev, function(){ moved = true; window.__ckDbReady = true; }, {capture: true, once: true});
-  });
-  if (y <= 0) return;
-  [0, 60, 200, 500, 1000].forEach(function(t){
-    setTimeout(function(){ if (!moved && Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); }, t);
-  });
-})(%d);
+  window.__ckDbUser = 0;
+  if (y <= 0 && !did) return;
+  var t0 = Date.now();
+  function restore(){
+    if (window.__ckDbUser > t0) return;                 // ผู้ใช้เลื่อน/กดเองแล้ว → หยุด
+    var r = did ? document.getElementById(String(did)) : null, to = y;
+    if (r && r.offsetParent) to = window.scrollY + r.getBoundingClientRect().top - off;
+    if (Math.abs(window.scrollY - to) > 2) window.scrollTo({top: to, behavior: 'instant'});
+  }
+  [0, 60, 200, 500, 1000, 1300].forEach(function(t){ setTimeout(restore, t); });
+})(%d, %d, %d);
 """
 
 
+_n = {"r": 0}
+
+
 def _on_render(deck_browser):
+    _n["r"] += 1
+    try:
+        from .autostart import _log
+        _log("หน้า Decks วาดใหม่ #%d" % _n["r"])     # ไว้ดูว่าหน้าถูกวาดซ้ำบ่อยไหม
+    except Exception:
+        pass
     if not on("deck_scroll"):
         return
     try:
-        deck_browser.web.eval(_JS % int(_st["y"]))
+        deck_browser.web.eval(_JS % (int(_st["y"]), int(_st["did"]), int(_st["off"])))
     except Exception:
         pass
 
@@ -49,7 +72,10 @@ def _on_msg(handled, message, context):
     if not isinstance(message, str) or not message.startswith("ck_dbsy:"):
         return handled
     try:
-        _st["y"] = int(message[8:])
+        parts = message[8:].split(":")
+        _st["y"] = int(parts[0])
+        if len(parts) >= 3:
+            _st["did"], _st["off"] = int(parts[1]), int(parts[2])
     except ValueError:
         pass
     return (True, None)
