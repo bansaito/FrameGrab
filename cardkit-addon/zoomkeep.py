@@ -1,6 +1,6 @@
 """
 หน้าท่อง: จำการซูมไว้ใช้กับทุกการ์ด (ไม่รีเซ็ตตอนเปลี่ยนการ์ด / ออกแล้วกลับมาท่องใหม่)
-ซูมได้ทาง: ถ่างนิ้วบนแทร็กแพด · Ctrl(⌘)+ลูกกลิ้ง · ⌘= / ⌘- (View → Zoom In/Out) · ⌘0 = กลับ 100%
+ซูมได้ทาง: ถ่างนิ้วบนแทร็กแพด (ซูมด้วย CSS ในหน้า ไม่ใช่ซูมชั่วคราวของเบราว์เซอร์) · Ctrl(⌘)+ลูกกลิ้ง · ⌘= / ⌘- (View → Zoom In/Out) · ⌘0 = กลับ 100%
 หน้า Decks ใช้ขนาดของตัวเอง ไม่โดนซูมของหน้าท่อง
 """
 
@@ -62,6 +62,9 @@ def _patch_web():
     def set_zoom(z):
         if _active():
             _set(z)
+            if abs(z - 1.0) < 0.001:                   # ⌘0 = กลับ 100% ทั้งหมด (รวมที่ถ่างนิ้วไว้)
+                _on_msg(None, "ckpinch:1", None)
+                _apply_pinch(1.0)
         else:
             _orig_set(z)
 
@@ -77,17 +80,7 @@ class _Filter(QObject):
             return False
         if t == QEvent.Type.NativeGesture:
             # Mac: ถ่างนิ้วส่งเข้าหน้าต่าง (ไม่ใช่ตัวเว็บ) → ดูว่านิ้วอยู่เหนือหน้าการ์ดไหม
-            if not (_in_web(obj) or _over_web()):
-                return False
-            try:
-                if ev.gestureType() == Qt.NativeGestureType.ZoomNativeGesture:
-                    _set(mw.web.zoomFactor() * (1.0 + ev.value()))
-                    return True                         # ไม่ให้ซูมแบบชั่วคราวของเบราว์เซอร์ (หายตอนเปลี่ยนการ์ด)
-                if ev.gestureType() == Qt.NativeGestureType.SmartZoomNativeGesture:
-                    return True
-            except Exception:
-                pass
-            return False
+            return False      # ถ่างนิ้ว → ปล่อยให้ถึงหน้าเว็บ แล้วจับใน JS (ctrl+wheel) ด้านล่าง
         if not _in_web(obj):
             return False
         if ev.modifiers() & Qt.KeyboardModifier.ControlModifier:
@@ -131,8 +124,62 @@ def _on_state(new, old):
         _orig_set(_state["other"])
 
 
+# ---- ถ่างนิ้ว (แทร็กแพด): เบราว์เซอร์ส่งเป็น ctrl+wheel ให้หน้าเว็บ → กันซูมชั่วคราวของเบราว์เซอร์
+#      แล้วซูมด้วย CSS เอง (ไม่โดนรีเซ็ตตอนเปลี่ยนการ์ด / เปิดเฉลย) + จำค่าไว้
+PCFG = "review_pinch"
+
+_PINCH_JS = r"""
+(function(z){
+  var de = document.documentElement;
+  window.__ckZ = z; de.style.zoom = (z === 1 ? '' : z);
+  if (window.__ckPinch) return;
+  window.__ckPinch = 1;
+  var tm = null;
+  window.addEventListener('wheel', function(e){
+    if (!e.ctrlKey) return;
+    e.preventDefault();
+    var nz = window.__ckZ * Math.exp(-e.deltaY / 100);
+    nz = Math.max(0.5, Math.min(3, nz));
+    window.__ckZ = nz; de.style.zoom = nz;
+    clearTimeout(tm);
+    tm = setTimeout(function(){ pycmd('ckpinch:' + nz.toFixed(3)); }, 250);
+  }, {passive: false, capture: true});
+})(%s);
+"""
+
+
+def _pinch():
+    try:
+        return max(0.5, min(3.0, float(cfg().get(PCFG, 1.0))))
+    except (TypeError, ValueError):
+        return 1.0
+
+
+def _apply_pinch(z=None):
+    if not _active():
+        return
+    try:
+        mw.web.eval(_PINCH_JS % ("%.3f" % (_pinch() if z is None else z)))
+    except Exception:
+        pass
+
+
+def _on_msg(handled, message, context):
+    if not isinstance(message, str) or not message.startswith("ckpinch:"):
+        return handled
+    try:
+        z = max(0.5, min(3.0, float(message[8:])))
+        c = cfg()
+        c[PCFG] = round(z, 3)
+        mw.addonManager.writeConfig(ADDON, c)
+    except Exception:
+        pass
+    return (True, None)
+
+
 def _on_card(*_a):
     _apply()
+    _apply_pinch()
     QTimer.singleShot(50, _apply)                      # เผื่อหน้าถูกวาดใหม่แล้วรีเซ็ต
 
 
@@ -148,3 +195,4 @@ gui_hooks.main_window_did_init.append(_init)
 gui_hooks.state_did_change.append(_on_state)
 gui_hooks.reviewer_did_show_question.append(_on_card)
 gui_hooks.reviewer_did_show_answer.append(_on_card)
+gui_hooks.webview_did_receive_js_message.append(_on_msg)
