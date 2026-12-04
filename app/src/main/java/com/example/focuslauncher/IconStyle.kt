@@ -13,7 +13,7 @@ import android.graphics.Typeface
 
 /** การปรับแต่งไอคอนของวิดเจ็ตแต่ละตัว (แบบ Shortcut Maker) */
 data class IconStyle(
-    val sizePct: Int = 100,          // 50–110
+    val sizePct: Int = 100,          // 50–150
     val label: String? = null,        // null = ใช้ชื่อแอป
     val showLabel: Boolean = true,
     val shape: Int = SHAPE_ORIGINAL,
@@ -56,12 +56,9 @@ data class IconStyle(
             e.apply()
         }
 
-        /** วาดไอคอนขนาด 256px: 100% = ขนาดไอคอนปกติ, ขอบเผื่อไว้ให้ขยายได้ถึง 120% */
-        fun render(c: Context, pkg: String, s: IconStyle, gray: Boolean): Bitmap {
-            val canvasSize = 256
-            val out = Bitmap.createBitmap(canvasSize, canvasSize, Bitmap.Config.ARGB_8888)
-            val size = (canvasSize * 0.9f * s.sizePct / 100f).toInt().coerceIn(32, canvasSize)
-
+        /** ไอคอนตัวเดียว ขนาด sizePx (ตัดตามรูปทรง, สีเทาถ้า gray) */
+        fun iconOnly(c: Context, pkg: String, s: IconStyle, gray: Boolean, sizePx: Int): Bitmap {
+            val size = sizePx.coerceAtLeast(16)
             val content = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
             val cc = Canvas(content)
             val icon = try { c.packageManager.getApplicationIcon(pkg) } catch (_: Exception) { null }
@@ -77,29 +74,77 @@ data class IconStyle(
                 val y = size / 2f - (tp.descent() + tp.ascent()) / 2f
                 cc.drawText(s.text.take(6), size / 2f, y, tp)
             } else if (icon != null) {
-                // รูปทรงอื่นนอกจาก "เดิม" ขยายนิดหน่อยให้เต็มกรอบ
                 val pad = if (s.shape == SHAPE_ORIGINAL) 0 else -(size * 0.08f).toInt()
                 icon.setBounds(pad, pad, size - pad, size - pad)
                 icon.draw(cc)
             }
 
+            val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val oc = Canvas(out)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
             if (gray) paint.colorFilter = grayFilter()
-            val oc = Canvas(out)
-            val left = (canvasSize - size) / 2f
-            val rect = RectF(left, left, left + size, left + size)
+            val rect = RectF(0f, 0f, size.toFloat(), size.toFloat())
             val clip = Path()
             when {
                 s.shape == SHAPE_CIRCLE -> clip.addOval(rect, Path.Direction.CW)
                 s.shape == SHAPE_ROUNDED || (s.text.isNotBlank() && s.shape == SHAPE_ORIGINAL) ->
                     clip.addRoundRect(rect, size * 0.28f, size * 0.28f, Path.Direction.CW)
-                s.shape == SHAPE_SQUARE -> clip.addRect(rect, Path.Direction.CW)
                 else -> clip.addRect(rect, Path.Direction.CW)
             }
-            oc.save()
-            oc.clipPath(clip)
-            oc.drawBitmap(content, left, left, paint)
-            oc.restore()
+            oc.save(); oc.clipPath(clip); oc.drawBitmap(content, 0f, 0f, paint); oc.restore()
+            return out
+        }
+
+        /** ขนาดไอคอนที่ 100% (dp) ใกล้เคียงไอคอนหน้าโฮมทั่วไป */
+        const val BASE_ICON_DP = 60f
+
+        /**
+         * วาดทั้งช่อง (ไอคอน + ชื่อ) เป็นภาพเดียว ตามขนาดช่องวิดเจ็ตจริง
+         * ไอคอนจึงไม่ถูกชื่อบีบให้เล็กลง และชื่อใช้ฟอนต์ของระบบ
+         */
+        fun renderCell(
+            c: Context, pkg: String, label: String, s: IconStyle, gray: Boolean,
+            widthDp: Float, heightDp: Float,
+        ): Bitmap {
+            val dm = c.resources.displayMetrics
+            val d = dm.density
+            val w = (widthDp * d).toInt().coerceAtLeast(48)
+            val h = (heightDp * d).toInt().coerceAtLeast(48)
+            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+
+            val tp = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                typeface = Typeface.DEFAULT
+                textAlign = Paint.Align.CENTER
+                textSize = 14f * d * c.resources.configuration.fontScale
+                setShadowLayer(5f * d / 2.5f, 0f, 1f * d / 2.5f, 0xCC000000.toInt())
+            }
+            val gap = 4f * d
+            val textH = if (s.showLabel) (tp.descent() - tp.ascent()) else 0f
+            val maxIcon = (h - textH - (if (s.showLabel) gap else 0f)).toInt()
+            val iconPx = (BASE_ICON_DP * d * s.sizePct / 100f).toInt().coerceIn(16, maxOf(16, minOf(maxIcon, w)))
+
+            val blockH = iconPx + (if (s.showLabel) gap + textH else 0f)
+            val top = ((h - blockH) / 2f).coerceAtLeast(0f)
+            canvas.drawBitmap(iconOnly(c, pkg, s, gray, iconPx), (w - iconPx) / 2f, top, null)
+
+            if (s.showLabel) {
+                val text = android.text.TextUtils.ellipsize(
+                    label, tp, w - 6f * d, android.text.TextUtils.TruncateAt.END
+                ).toString()
+                canvas.drawText(text, w / 2f, top + iconPx + gap - tp.ascent(), tp)
+            }
+            return bmp
+        }
+
+        /** ไอคอนในพื้นที่ 256px (ใช้กับทางลัดและตัวอย่างเก่า) */
+        fun render(c: Context, pkg: String, s: IconStyle, gray: Boolean): Bitmap {
+            val canvasSize = 256
+            val out = Bitmap.createBitmap(canvasSize, canvasSize, Bitmap.Config.ARGB_8888)
+            val size = (canvasSize * 0.65f * s.sizePct / 100f).toInt().coerceIn(32, canvasSize)
+            val left = (canvasSize - size) / 2f
+            Canvas(out).drawBitmap(iconOnly(c, pkg, s, gray, size), left, left, null)
             return out
         }
 

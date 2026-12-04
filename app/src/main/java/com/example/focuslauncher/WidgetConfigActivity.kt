@@ -136,15 +136,16 @@ class WidgetConfigActivity : Activity() {
             gravity = Gravity.CENTER
             setPadding(0, dp(24), 0, dp(16))
             background = GradientDrawable().apply { cornerRadius = dp(24).toFloat(); setColor(0xFF9EB8E8.toInt()) }
-            addView(preview, LinearLayout.LayoutParams(dp(120), dp(120)))
-            addView(previewLabel)
+            addView(preview, LinearLayout.LayoutParams(dp(180), dp(180)))
         }
         root.addView(previewBox)
 
         fun refresh() {
-            preview.setImageBitmap(IconStyle.render(this, app.pkg, style, previewGray))
-            previewLabel.text = style.label?.takeIf { it.isNotBlank() } ?: app.label
-            previewLabel.visibility = if (style.showLabel) View.VISIBLE else View.INVISIBLE
+            // ตัวอย่างในขนาดช่องจริงของวิดเจ็ต (ถ้ารู้) ไม่งั้นใช้ช่องมาตรฐาน
+            val (wDp, hDp) = if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID)
+                FocusWidget.cellSizeDp(this, AppWidgetManager.getInstance(this), widgetId) else Pair(90f, 90f)
+            val name = style.label?.takeIf { it.isNotBlank() } ?: app.label
+            preview.setImageBitmap(IconStyle.renderCell(this, app.pkg, name, style, previewGray, wDp, hDp))
         }
 
         root.addView(Switch(this).apply {
@@ -157,7 +158,7 @@ class WidgetConfigActivity : Activity() {
         root.addView(sectionTitle("ขนาด"))
         val sizeText = TextView(this).apply { textSize = 15f; minWidth = dp(48); gravity = Gravity.END }
         val seek = SeekBar(this).apply {
-            max = 60 // 50..110
+            max = 100 // 50..150
             progress = style.sizePct - 50
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {

@@ -34,6 +34,9 @@ object FocusDialog {
             attrs.gravity = if (FocusPrefs.dialogAtBottom(activity)) android.view.Gravity.BOTTOM else android.view.Gravity.CENTER
             attrs.y = 0
             w.attributes = attrs
+            // พื้นหลังมืดขึ้นแบบ Xiaomi
+            w.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            w.setDimAmount(0.6f)
         }
         return dialog
     }

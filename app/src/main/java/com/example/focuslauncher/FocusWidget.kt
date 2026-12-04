@@ -64,6 +64,14 @@ class FocusWidget : AppWidgetProvider() {
             update(c, AppWidgetManager.getInstance(c), id)
         }
 
+        /** ขนาดช่องวิดเจ็ตจริง (dp) ตามที่หน้าโฮมแจ้ง: แนวตั้งใช้ความกว้างต่ำสุด/ความสูงสูงสุด */
+        fun cellSizeDp(c: Context, m: AppWidgetManager, id: Int): Pair<Float, Float> {
+            val o = m.getAppWidgetOptions(id)
+            val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+            val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
+            return Pair(if (w > 20) w.toFloat() else 90f, if (h > 20) h.toFloat() else 90f)
+        }
+
         fun allIds(c: Context): IntArray =
             AppWidgetManager.getInstance(c)?.getAppWidgetIds(ComponentName(c, FocusWidget::class.java)) ?: IntArray(0)
 
@@ -85,7 +93,6 @@ class FocusWidget : AppWidgetProvider() {
 
             val pi = if (pkg == null || label == null) {
                 rv.setImageViewResource(R.id.widgetIcon, R.drawable.ic_focus)
-                rv.setTextViewText(R.id.widgetLabel, "เลือกแอป")
                 PendingIntent.getActivity(c, id,
                     Intent(c, WidgetConfigActivity::class.java)
                         .setData(Uri.parse("focus://config/$id"))
@@ -93,9 +100,9 @@ class FocusWidget : AppWidgetProvider() {
             } else {
                 val gray = FocusPrefs.isDimmed(c, pkg)
                 val style = IconStyle.load(c, id)
-                rv.setImageViewBitmap(R.id.widgetIcon, IconStyle.render(c, pkg, style, gray))
-                rv.setTextViewText(R.id.widgetLabel, style.label?.takeIf { it.isNotBlank() } ?: label)
-                rv.setViewVisibility(R.id.widgetLabel, if (style.showLabel) android.view.View.VISIBLE else android.view.View.GONE)
+                val (wDp, hDp) = cellSizeDp(c, m, id)
+                val name = style.label?.takeIf { it.isNotBlank() } ?: label
+                rv.setImageViewBitmap(R.id.widgetIcon, IconStyle.renderCell(c, pkg, name, style, gray, wDp, hDp))
                 PendingIntent.getActivity(c, id,
                     Intent(c, ShortcutActivity::class.java)
                         .setData(Uri.parse("focus://widget/$id"))
@@ -144,6 +151,10 @@ class FocusWidget : AppWidgetProvider() {
         // บางหน้าโฮมไม่ส่งสัญญาณยืนยันการวาง: ผูกกับแอปที่รอวางอยู่แทน
         ids.filter { pkgOf(c, it) == null }.forEach { id -> takePending(c)?.let { assign(c, id, it) } }
         ids.forEach { update(c, m, it) }
+    }
+
+    override fun onAppWidgetOptionsChanged(c: Context, m: AppWidgetManager, id: Int, newOptions: android.os.Bundle) {
+        update(c, m, id)
     }
 
     override fun onDeleted(c: Context, ids: IntArray) {
