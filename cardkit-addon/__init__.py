@@ -21,7 +21,6 @@ from . import scrollkeep  # noqa: F401  (หน้า Decks จำตำแห�
 from . import zoomkeep  # noqa: F401  (หน้าท่องจำการซูม)
 from . import wordsplit  # noqa: F401  (การ์ดคำศัพท์แยกหน้า/หลัง)
 from . import setmerge  # noqa: F401  ("ข้อ 5 · ชุดที่ 6 ⏎ ข้อใด" → "ข้อ 5 ใด")
-from . import setmerge  # noqa: F401  ("ข้อ 5 · ชุดที่ 6 ⏎ ข้อใด" → "ข้อ 5 ใด")
 from . import deckfilter  # noqa: F401  (หน้า Decks ไม่รก)
 from . import autostart  # noqa: F401  (นับ 3 วิแล้วท่อง + ท่องจบไป deck ถัดไป)
 from . import websearch  # noqa: F401  (คลิกขวา → ค้นหาในเว็บ)
