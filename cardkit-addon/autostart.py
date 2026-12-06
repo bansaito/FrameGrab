@@ -296,13 +296,6 @@ class _Auto(QObject):
                 except Exception:
                     pass
             self.reset()
-        elif t == QEvent.Type.MouseButtonPress and self.phase == "run" and self._is_bubble(obj):
-            did = self.run_did                       # กดปุ่มลอยระหว่างนับ = เข้าเลย
-            self._end_run()
-            self.timer.stop()
-            _log(f"กดปุ่มลอย → เข้าท่อง deck {did}")
-            QTimer.singleShot(0, lambda: _start(did))
-            return True
         elif t in (QEvent.Type.MouseButtonPress, QEvent.Type.Wheel):
             _log("แตะ: คลิก/เลื่อน")
             self.reset()
@@ -316,17 +309,6 @@ class _Auto(QObject):
                 _log("แตะ: ขยับเมาส์")
                 self.reset()
         return False
-
-
-    @staticmethod
-    def _is_bubble(obj):
-        if not on("auto_ind_bubble"):
-            return False
-        try:
-            from . import bubble
-            return obj is not None and obj is bubble._bubble
-        except Exception:
-            return False
 
 
 _auto = None

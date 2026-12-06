@@ -49,8 +49,8 @@ KEYS = {"inline": "mqa_inline", "inline_stealth": "mqa_inline_stealth",
         "next_scroll": "next_question_scroll", "due_dialog": "set_due_easy_dialog",
         "decks_hover_hide": "decks_hover_hide", "decks_keep_unhidden": "decks_keep_unhidden_empty",
         "zoom_keep": "review_zoom_keep",
-        "auto_ind_row": "auto_ind_row", "auto_ind_bar": "auto_ind_bar", "auto_ind_bubble": "auto_ind_bubble",
-        "auto_ind_toolbar": "auto_ind_toolbar", "auto_ind_pill": "auto_ind_pill"}
+        "auto_ind_row": "auto_ind_row", "auto_ind_fill": "auto_ind_fill",
+        "auto_ind_ink": "auto_ind_ink", "auto_ind_ring": "auto_ind_ring"}
 
 TAG_NEW = "แยกข้อ::ใหม่"
 TAG_ORIG = "แยกข้อ::ต้นฉบับ"
@@ -72,7 +72,7 @@ DEFAULT_ON = {"inline", "inline_stealth", "inline_hidebtn", "inline_accordion",
               "deck_tree", "mac_menubar_fix", "mac_emoji_fix", "deck_scroll", "word_split", "set_merge",
               "decks_hide_empty", "decks_hover_hide", "auto_start", "auto_next", "wrong_move", "web_search",
               "decks_keep_round", "due_button", "auto_ignore_move", "find_replace", "next_marker",
-              "next_fade", "next_scroll", "due_dialog", "decks_keep_unhidden", "zoom_keep", "auto_ind_bar", "auto_ind_row"}
+              "next_fade", "next_scroll", "due_dialog", "decks_keep_unhidden", "zoom_keep", "auto_ind_row"}
 
 
 def on(feature):
@@ -984,14 +984,12 @@ OPTIONS = [
      "· ไม่นับตอน sync หรือมีหน้าต่างอื่นอยู่ข้างหน้า", None),
     ("auto_ind_row", "ป้ายนับ: เส้นเขียววิ่งรอบแถว deck",
      "เห็นชัดว่า deck ไหน · ไม่เลื่อนหน้า (deck อยู่นอกจอ = ไม่วาด)", "auto_start"),
-    ("auto_ind_bar", "ป้ายนับ: แถบบางขอบบนหน้าต่าง",
-     "ไม่ขึ้นกับแถว deck · ไม่เลื่อนหน้า · ไม่มีตัวหนังสือ", "auto_start"),
-    ("auto_ind_bubble", "ป้ายนับ: วงแหวนบนปุ่มลอย",
-     "ใช้ปุ่มลอย Rounds ที่มีอยู่ · กดปุ่มระหว่างนับ = เข้าเลย", "auto_start"),
-    ("auto_ind_toolbar", "ป้ายนับ: ขีดใต้คำ Decks บนแถบด้านบน",
-     "อยู่นอกหน้า deck · เล็ก อาจไม่ทันสังเกต", "auto_start"),
-    ("auto_ind_pill", "ป้ายนับ: ป้ายเล็กกลางล่าง ▶ ชื่อ deck",
-     "บอกว่าจะเข้า deck ไหน", "auto_start"),
+    ("auto_ind_fill", "ป้ายนับ: สีเขียวไหลเต็มพื้นแถว",
+     "เหมือนแถบโหลดใต้ชื่อ deck · รู้ว่าเหลืออีกเท่าไหร่", "auto_start"),
+    ("auto_ind_ink", "ป้ายนับ: ชื่อ deck ค่อย ๆ เป็นสีเขียว",
+     "เรียบที่สุด ไม่มีกรอบ ไม่มีของเพิ่ม", "auto_start"),
+    ("auto_ind_ring", "ป้ายนับ: วงแหวนเล็กหน้าชื่อ deck",
+     "เล็ก ไม่รก", "auto_start"),
     ("auto_ignore_move", "ขยับเมาส์ไม่นับว่าแตะ",
      "เริ่มนับใหม่เฉพาะตอนคลิก / เลื่อน / กดปุ่ม · ปิด = ขยับเมาส์ก็เริ่มนับใหม่", "auto_start"),
     ("auto_next", "ท่องจบ deck แล้วเข้า deck ถัดไปในชุดเอง",
@@ -1176,7 +1174,7 @@ GROUPS = [
                        "next_marker", "next_fade", "next_scroll", "wrong_move", "choice_noframe", "compact_answer", "split_tool", "word_split", "set_merge"]),
     ("✏️ ทบทวน / แก้ไข", ["keep_scroll", "zoom_keep", "edit_here", "deck_tree", "web_search", "due_button", "due_dialog", "find_replace"]),
     ("🗂 หน้า Decks", ["decks_hide_empty", "decks_keep_unhidden", "decks_keep_round", "decks_hover_hide", "decks_rounds_only", "deck_scroll",
-                      "auto_start", "auto_ind_row", "auto_ind_bar", "auto_ind_bubble", "auto_ind_toolbar", "auto_ind_pill",
+                      "auto_start", "auto_ind_row", "auto_ind_fill", "auto_ind_ink", "auto_ind_ring",
                       "auto_ignore_move", "auto_next"]),
     ("🖱 เมาส์ / แป้นพิมพ์", ["mouse_back", "mouse_mid_quote", "shift_quote", "hover_open"]),
     ("🍎 Mac", ["mac_menubar_fix", "mac_emoji_fix"]),
