@@ -5,7 +5,7 @@
   • จำค่าไว้ · ใช้ทั้งหน้าโจทย์และหน้าเฉลย · ปิดเปิด Anki ใหม่ก็ยังอยู่
   • ตอนซูม ตรึงจุดกลางจอไว้ ข้อที่อ่านอยู่ไม่หลุดจอ
   • กันซูมชั่วคราวของเบราว์เซอร์ทั้งหมด (ที่ทำให้เด้งกลับ/สลับขนาด)
-หน้าอื่น (Decks / Overview) ใช้ขนาดของตัวเอง · ถ่างนิ้วที่หน้าพวกนี้ = ไม่ทำอะไร (กันหน้าเพี้ยน)
+หน้าอื่น (Decks / Overview) ใช้ขนาดของตัวเอง
 """
 
 import time
@@ -123,10 +123,8 @@ class _Filter(QObject):
     def eventFilter(self, obj, ev):
         t = ev.type()
         if t == QEvent.Type.NativeGesture:
-            if not on("zoom_keep") or getattr(mw, "web", None) is None or not _over_web(obj):
+            if not _active() or not _over_web(obj):
                 return False
-            if not _active():
-                return True                              # หน้า Decks / Overview: กันซูมชั่วคราวของเบราว์เซอร์ (หน้าเพี้ยน/เลื่อนข้าง)
             g = ev.gestureType()
             if g == Qt.NativeGestureType.ZoomNativeGesture:
                 _st["acc"] += ev.value()

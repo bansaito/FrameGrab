@@ -296,6 +296,13 @@ class _Auto(QObject):
                 except Exception:
                     pass
             self.reset()
+        elif t == QEvent.Type.MouseButtonPress and self.phase == "run" and self._is_bubble(obj):
+            did = self.run_did                       # กดปุ่มลอยระหว่างนับ = เข้าเลย
+            self._end_run()
+            self.timer.stop()
+            _log(f"กดปุ่มลอย → เข้าท่อง deck {did}")
+            QTimer.singleShot(0, lambda: _start(did))
+            return True
         elif t in (QEvent.Type.MouseButtonPress, QEvent.Type.Wheel):
             _log("แตะ: คลิก/เลื่อน")
             self.reset()
@@ -309,6 +316,17 @@ class _Auto(QObject):
                 _log("แตะ: ขยับเมาส์")
                 self.reset()
         return False
+
+
+    @staticmethod
+    def _is_bubble(obj):
+        if not on("auto_ind_bubble"):
+            return False
+        try:
+            from . import bubble
+            return obj is not None and obj is bubble._bubble
+        except Exception:
+            return False
 
 
 _auto = None
@@ -340,7 +358,7 @@ def _on_profile_open():
 
 
 def _on_render(deck_browser):
-    autoind.ind().draw_row()                       # เส้นรอบแถว: วาดต่อจากเวลาที่เหลือ (ป้ายอื่นอยู่นอกหน้าเว็บ ไม่หาย)
+    pass                                           # ป้ายนับถอยหลังอยู่นอกหน้าเว็บ → วาดหน้าใหม่ก็ไม่หาย
 
 
 # ---------------------------------------------------------------- ท่องจบ → deck ถัดไป
