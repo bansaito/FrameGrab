@@ -39,6 +39,7 @@ KEYS = {"inline": "mqa_inline", "inline_stealth": "mqa_inline_stealth",
         "mac_emoji_fix": "mac_emoji_picker_fix", "wrong_move": "wrong_answer_move_button",
         "deck_scroll": "decks_keep_scroll",
         "word_split": "word_card_split",
+        "set_merge": "set_merge",
         "decks_hide_empty": "decks_hide_empty", "decks_rounds_only": "decks_rounds_only",
         "auto_start": "auto_start_countdown", "auto_next": "auto_next_deck",
         "auto_every": "auto_start_every_time", "web_search": "right_click_web_search",
@@ -68,7 +69,7 @@ def cfg():
 DEFAULT_ON = {"inline", "inline_stealth", "inline_hidebtn", "inline_accordion",
               "click_choice", "choice_noframe", "hover_open", "keep_scroll", "edit_here",
               "mouse_back", "mouse_mid_quote", "shift_quote",
-              "deck_tree", "mac_menubar_fix", "mac_emoji_fix", "deck_scroll", "word_split",
+              "deck_tree", "mac_menubar_fix", "mac_emoji_fix", "deck_scroll", "word_split", "set_merge",
               "decks_hide_empty", "decks_hover_hide", "auto_start", "auto_next", "wrong_move", "web_search",
               "decks_keep_round", "due_button", "auto_ignore_move", "find_replace", "next_marker",
               "next_fade", "next_scroll", "due_dialog", "decks_keep_unhidden", "zoom_keep", "auto_ind_bar"}
@@ -968,6 +969,8 @@ OPTIONS = [
      "กด Ctrl+Cmd+Space เลือกอีโมจิ แล้วลงช่องแก้การ์ดได้ (เฉพาะ Mac)", None),
     ("deck_scroll", "หน้า Decks จำตำแหน่งเลื่อนเดิม",
      "กลับมาหน้า Decks (หลังท่อง / กด ➕ ในปุ่มลอย) อยู่ตรงเดิม ไม่เด้งขึ้นบนสุด · ปิด Anki แล้วเริ่มบนสุด", None),
+    ("set_merge", "โจทย์ \"ข้อ 5 · ชุดที่ 6 ⏎ ข้อใด…\" → \"ข้อ 5 ใด…\"",
+     "ตัด · ชุดที่ N และคำว่า ข้อ ที่ซ้ำ · ทำตอนออกจากช่องหน้า/กด Add · เฉพาะรูปแบบนี้", None),
     ("word_split", "การ์ดคำศัพท์: แยกหน้า/หลังให้อัตโนมัติ",
      "ช่องหน้าเป็น \"🏆 Deed : ความหมาย …\" และช่องหลังว่าง → หน้า = Deed + ภาพ+syn, "
      "หลัง = 🏆 : ความหมาย … (ทำตอนออกจากช่องหน้า / กด Add)", None),
@@ -1168,7 +1171,7 @@ _move_act = None
 # หมวดของเมนู / แท็บตั้งค่า (ลำดับตามนี้)
 GROUPS = [
     ("📝 การ์ดข้อสอบ", ["inline", "inline_stealth", "inline_hidebtn", "inline_accordion", "click_choice",
-                       "next_marker", "next_fade", "next_scroll", "wrong_move", "choice_noframe", "compact_answer", "split_tool", "word_split"]),
+                       "next_marker", "next_fade", "next_scroll", "wrong_move", "choice_noframe", "compact_answer", "split_tool", "word_split", "set_merge"]),
     ("✏️ ทบทวน / แก้ไข", ["keep_scroll", "zoom_keep", "edit_here", "deck_tree", "web_search", "due_button", "due_dialog", "find_replace"]),
     ("🗂 หน้า Decks", ["decks_hide_empty", "decks_keep_unhidden", "decks_keep_round", "decks_hover_hide", "decks_rounds_only", "deck_scroll",
                       "auto_start", "auto_ind_bar", "auto_ind_bubble", "auto_ind_toolbar", "auto_ind_pill",
