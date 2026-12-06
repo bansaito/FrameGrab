@@ -14,7 +14,7 @@ from aqt.qt import QColor, QPainter, QPoint, QRectF, Qt, QTimer, QWidget
 from .mqa import on
 
 GREEN = QColor("#22c55e")
-STYLES = ("auto_ind_bar", "auto_ind_bubble", "auto_ind_toolbar", "auto_ind_pill")
+STYLES = ("auto_ind_row", "auto_ind_bar", "auto_ind_bubble", "auto_ind_toolbar", "auto_ind_pill")
 
 
 class _Overlay(QWidget):
@@ -61,6 +61,32 @@ class _Overlay(QWidget):
             p.drawRoundedRect(QRectF(inset, r.bottom() - 3, (r.width() - 2 * inset) * self.p, 2.5), 1, 1)
         p.end()
 
+
+# เส้นเขียววิ่งรอบแถว deck (ไม่เลื่อนหน้า · deck อยู่นอกจอ = ไม่วาด) · total/left เป็น ms
+_ROW_JS = r"""
+(function(did, total, left){
+  var old = document.getElementById('ck-run'); if (old) old.remove();
+  if (total < 0) return;
+  var tr = document.getElementById(String(did)); if (!tr || !tr.offsetParent) return;
+  if (!document.getElementById('ck-run-css')) {
+    var st = document.createElement('style'); st.id = 'ck-run-css';
+    st.textContent = "@property --ckp{syntax:'<angle>';inherits:false;initial-value:0deg}"
+      + "@keyframes ckfill{to{--ckp:360deg}}"
+      + "#ck-run{position:absolute;pointer-events:none;border-radius:10px;padding:2px;z-index:9999;"
+      + "background:conic-gradient(from -90deg,#22c55e var(--ckp),rgba(34,197,94,.12) 0);"
+      + "-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);"
+      + "-webkit-mask-composite:xor;mask-composite:exclude}";
+    document.head.appendChild(st);
+  }
+  var r = tr.getBoundingClientRect();
+  var o = document.createElement('div'); o.id = 'ck-run';
+  o.style.left = (r.left + window.scrollX - 4) + 'px'; o.style.top = (r.top + window.scrollY - 3) + 'px';
+  o.style.width = (r.width + 4) + 'px'; o.style.height = (r.height + 2) + 'px';
+  o.style.animation = 'ckfill ' + (total / 1000) + 's linear forwards';
+  o.style.animationDelay = (-(total - left) / 1000) + 's';
+  document.body.appendChild(o);
+})(%d, %d, %d);
+"""
 
 _TB_JS = r"""
 (function(ms){
@@ -116,6 +142,8 @@ class _Ind:
             self.pill.show()
         if on("auto_ind_toolbar"):
             self._toolbar(int(total_s * 1000))
+        if on("auto_ind_row"):
+            self.draw_row()
         if on("auto_ind_bubble"):
             b = self._bubble()
             if b is not None:
@@ -139,6 +167,7 @@ class _Ind:
             b.update()
         if was:
             self._toolbar(-1)
+            self._row_js(0, -1, 0)
 
     def _frame(self):
         if mw.state != "deckBrowser":
@@ -154,6 +183,28 @@ class _Ind:
         if b is not None and on("auto_ind_bubble"):
             b.auto_p = p
             b.update()
+
+    def draw_row(self):
+        """วาดเส้นรอบแถว (เรียกซ้ำตอนหน้า Decks วาดใหม่ → ต่อจากเวลาที่เหลือ ไม่เริ่มนับใหม่)"""
+        if self.did is None or not on("auto_ind_row"):
+            return
+        total = int((self.t1 - self.t0) * 1000)
+        for delay in (0, 200, 700, 1400):        # แถวอาจขยับตอนซ่อน deck ว่าง → วาดซ้ำให้ตรง
+            QTimer.singleShot(delay, self._draw_row_now)
+
+    def _draw_row_now(self):
+        if self.did is None or mw.state != "deckBrowser":
+            return
+        total = int((self.t1 - self.t0) * 1000)
+        left = max(0, int((self.t1 - time.monotonic()) * 1000))
+        self._row_js(self.did, total, left)
+
+    @staticmethod
+    def _row_js(did, total, left):
+        try:
+            mw.deckBrowser.web.eval(_ROW_JS % (int(did or 0), total, left))
+        except Exception:
+            pass
 
     @staticmethod
     def _bubble():
@@ -223,6 +274,24 @@ class Preview(QWidget):
         else:
             for i, w in enumerate((0.85, 0.7, 0.5)):
                 p.drawRoundedRect(QRectF(12, 10 + i * 10, (W - 24) * w, 4), 2, 2)
+        if self.kind == "auto_ind_row":
+            from aqt.qt import QPainterPath, QPen
+            r = QRectF(8, 18, W - 16, 14)
+            path = QPainterPath()
+            path.addRoundedRect(r, 5, 5)
+            pen = QPen(QColor(34, 197, 94, 50), 2)
+            p.setPen(pen)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawPath(path)
+            pen = QPen(GREEN, 2)
+            p.setPen(pen)
+            n = max(1, int(path.length() * k))
+            sub = QPainterPath()
+            pts = [path.pointAtPercent(i / 100 * k) for i in range(101)]
+            sub.moveTo(pts[0])
+            for pt in pts[1:]:
+                sub.lineTo(pt)
+            p.drawPath(sub)
         if self.kind == "auto_ind_bar":
             p.setBrush(GREEN)
             p.drawRect(QRectF(0, 0, W * k, 3))
