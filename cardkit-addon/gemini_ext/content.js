@@ -1,5 +1,5 @@
 // อ่าน ?prompt= ได้ทุกหน้าของ Gemini (/app, /app/<แชท>, /gem/<Gem>) → เติมลงช่องพิมพ์ → กดส่ง (ปิดได้ที่ไอคอน)
-// v1.6: เลือกโหมด/ระดับการคิด (ไม่ชน Superpower) · ป้ายกำลังทำงาน · รอหน้าโหลดนิ่งก่อน · รวมเป็นบรรทัดเดียว (Enter = ส่ง) · พิมพ์ครั้งเดียว ไม่เบิ้ล · เช็กซ้ำถ้าช่องถูกวาดใหม่ · ส่งครั้งเดียว
+// v1.7: เลือกโหมด/ระดับการคิดเร็วขึ้น + log · ป้ายกำลังทำงาน · รอหน้าโหลดนิ่งก่อน · รวมเป็นบรรทัดเดียว (Enter = ส่ง) · พิมพ์ครั้งเดียว ไม่เบิ้ล · เช็กซ้ำถ้าช่องถูกวาดใหม่ · ส่งครั้งเดียว
 (function () {
   var KEY = 'ck_gemini_prompt';
   try {
@@ -182,15 +182,18 @@
     });
   }
   async function doMode() {
-    var items = await openMenu(); if (!items) return;
+    var items = await openMenu(); if (!items) { log('เปิดเมนูรุ่นไม่ได้ (ไม่เจอปุ่ม)'); return; }
+    log('เมนู: ' + items.map(desc).join(' | '));
     var modes = items.filter(function (e) { return !THINK_ITEM.test(e.innerText || ''); });
     var m = pick(modes, MODE_RX[wantMode], MODE_IDX[wantMode]);
-    if (m && !disabled(m) && !checked(m)) m.click(); else esc();   // (2) เลือกอยู่แล้ว/ล็อก = ไม่กด
-    await sleep(400);
+    if (m && !disabled(m) && !checked(m)) { log('กดรุ่น ' + desc(m)); press(m); }
+    else { log('ไม่กดรุ่น: ' + (m ? desc(m) : 'ไม่เจอ')); esc(); }   // (2) เลือกอยู่แล้ว/ล็อก = ไม่กด
+    await sleep(350);
   }
   async function doThink() {
-    var items = await openMenu(); if (!items) return;
+    var items = await openMenu(); if (!items) { log('เปิดเมนูไม่ได้ (การคิด)'); return; }
     var tItem = items.filter(function (e) { return THINK_ITEM.test(e.innerText || ''); })[0];
+    log('ปุ่มระดับการคิด: ' + (tItem ? desc(tItem) : 'ไม่เจอ'));
     if (tItem && !disabled(tItem)) {
       var before = menuItems();
       ['mouseenter', 'mouseover'].forEach(function (t) { tItem.dispatchEvent(new MouseEvent(t, {bubbles: true})); });
@@ -200,46 +203,58 @@
         await sleep(100);
         sub = menuItems().filter(function (e) { return before.indexOf(e) < 0; });
       }
+      log('เมนูย่อย: ' + (sub.length ? sub.map(desc).join(' | ') : 'ไม่ขึ้น'));
       var t = sub.length ? pick(sub, THINK_RX[wantThink], THINK_IDX[wantThink]) : null;
-      if (t && !disabled(t) && !checked(t)) t.click();
+      if (t && !disabled(t) && !checked(t)) { log('กดระดับ ' + desc(t)); press(t); }
+      else log('ไม่กดระดับ: ' + (t ? desc(t) : 'ไม่เจอ'));
     }
     await sleep(200);
     if (menuItems().length) esc();
     await sleep(300);
   }
+  // ---- บันทึกการทำงานล่าสุด (กดไอคอนส่วนเสริม → คัดลอก log) ไว้ดูว่ากดอะไรไป
+  var LOG = [], T0 = Date.now();
+  function log(msg) {
+    LOG.push(((Date.now() - T0) / 1000).toFixed(1) + 's ' + msg);
+    try { chrome.storage.local.set({debugLog: LOG.join('\n')}); } catch (e) {}
+  }
+  function desc(e) {
+    return (e.getAttribute('role') || e.tagName.toLowerCase()) + ' "' + (e.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 50) + '"'
+      + (checked(e) ? ' [✓]' : '') + (disabled(e) ? ' [ล็อก]' : '');
+  }
+  function press(e) {                                             // กดให้เหมือนคนกด (บางเมนูไม่รับ click เปล่า)
+    var r = e.getBoundingClientRect(), o = {bubbles: true, cancelable: true, clientX: r.left + r.width / 2,
+      clientY: r.top + r.height / 2, view: window};
+    ['pointerdown', 'mousedown', 'pointerup', 'mouseup'].forEach(function (t) {
+      try { e.dispatchEvent(new (t.indexOf('pointer') === 0 ? PointerEvent : MouseEvent)(t, o)); } catch (x) {}
+    });
+    e.click();
+  }
+
   async function chooseMode() {
     try {
       var o = await store({pickMode: true, labelMap: {}});
       var hasMode = !!MODE_RX[wantMode], hasThink = !!THINK_RX[wantThink];
+      log('ต้องการ: โหมด=' + (wantMode || '-') + ' การคิด=' + (wantThink || '-') + ' · ป้ายตอนนี้ "' + label() + '"');
       if (o.pickMode === false || (!hasMode && !hasThink)) {
-        await waitStable(800, 4000);                              // "ไม่เปลี่ยน": รอส่วนเสริมอื่นทำเสร็จก่อนส่ง
+        await waitStable(600, 3000);                              // "ไม่เปลี่ยน": รอส่วนเสริมอื่นทำเสร็จก่อนส่ง
         return;
       }
-      await waitStable(1200, 8000);                               // (1)
+      await waitStable(700, 4000);                                // (1) รอส่วนเสริมอื่น (เร็วขึ้น)
+      log('ป้ายนิ่งแล้ว "' + label() + '"');
       var key = wantMode + '|' + wantThink, map = o.labelMap || {};
-      function ok() {
-        var l = label();
-        if (!l) return false;
-        if (map[key]) return l === map[key];                      // เคยเลือกชุดนี้แล้ว → รู้ว่าป้ายต้องเป็นแบบไหน
-        return !hasMode && hasThink && THINK_RX[wantThink].test(l);
+      var l0 = label();
+      if (l0 && map[key] && l0 === map[key]) { log('ตรงอยู่แล้ว ข้าม'); return; }   // (2)
+      if (hasMode) await doMode();
+      if (hasThink) await doThink();
+      await waitStable(400, 2000);
+      var l = label();
+      log('เสร็จ ป้าย "' + l + '"');
+      if (l && hasMode && map[key] !== l) {                       // จำป้ายของชุดนี้ไว้ ครั้งหน้าข้ามได้เลย
+        map[key] = l;
+        try { chrome.storage.local.set({labelMap: map}); } catch (e) {}
       }
-      if (ok()) return;                                           // (2) ตรงอยู่แล้ว ไม่แตะเมนู
-      for (var round = 0; round < 2; round++) {                   // (3) ไม่ตรง → ลองใหม่อีก 1 ครั้ง
-        if (hasMode) await doMode();
-        if (hasThink) await doThink();
-        await waitStable(600, 3000);
-        var l = label();
-        var good = map[key] ? l === map[key] : (!hasThink || THINK_RX[wantThink].test(l));
-        if (good) {
-          if (l && map[key] !== l) {
-            map[key] = l;
-            try { chrome.storage.local.set({labelMap: map}); } catch (e) {}
-          }
-          return;
-        }
-        if (map[key]) delete map[key];                            // ป้ายที่จำไว้อาจเก่า (Gemini เปลี่ยนชื่อ)
-      }
-    } catch (e) { try { esc(); } catch (e2) {} }
+    } catch (e) { log('ผิดพลาด ' + e); try { esc(); } catch (e2) {} }
   }
 
   var sent = false;
@@ -261,15 +276,16 @@
   }
 
   // รอจนช่องพิมพ์โผล่และหน้านิ่ง (ไม่มีอะไรเปลี่ยน 1.2 วินาที) — แชทเดิมโหลดข้อความเก่าเสร็จก่อน
-  var t0 = Date.now(), last = Date.now();
+  var t0 = Date.now(), last = Date.now(), edSeen = 0;      // ช่องพิมพ์โผล่แล้วรอไม่เกิน 2.5 วิ (เดิมรอได้ถึง 15 วิ = ช้า)
   var mo = new MutationObserver(function () { last = Date.now(); });
   function start() {
     try { mo.observe(document.documentElement, {childList: true, subtree: true}); } catch (e) {}
     (function wait() {
       var ed = find(EDITOR), now = Date.now();
-      if (ed) showUI();
-      if (ed && (now - last > 1200 || now - t0 > 15000)) {
+      if (ed) { showUI(); if (!edSeen) { edSeen = now; log('เจอช่องพิมพ์'); } }
+      if (ed && (now - last > 800 || (edSeen && now - edSeen > 2500))) {
         mo.disconnect();
+        log('หน้านิ่งแล้ว เริ่มเลือก');
         chooseMode().then(function () {
         ed = find(EDITOR) || ed;
         insert(ed);

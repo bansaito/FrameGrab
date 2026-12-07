@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "CardKit → Gemini",
-  "version": "1.6",
+  "version": "1.7",
   "description": "เปิดลิงก์ Gemini ที่มี ?prompt= ได้ทุกหน้า (แชทเดิม / Gem) แล้วเติมข้อความให้เอง",
   "permissions": [
     "storage"
