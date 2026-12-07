@@ -38,6 +38,7 @@
     "decks_hide_empty": true,
     "decks_keep_unhidden_empty": true,
     "review_zoom_keep": true,
+    "auto_ind_row": true,
     "auto_ind_bar": true,
     "auto_ind_bubble": false,
     "auto_ind_toolbar": false,

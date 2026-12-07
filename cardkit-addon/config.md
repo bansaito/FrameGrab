@@ -80,6 +80,8 @@
 
 **decks_hide_empty** – หน้า Decks ซ่อน deck ที่ไม่มีการ์ดวันนี้ (มีปุ่ม "แสดงทั้งหมด" ท้ายตาราง) (true/false)
 
+**auto_ind_row** – ป้ายนับ: เส้นเขียววิ่งรอบแถว deck (true/false)
+
 **auto_ind_bar / auto_ind_bubble / auto_ind_toolbar / auto_ind_pill** – ป้ายนับถอยหลังเข้าท่องเอง: แถบขอบบน / วงแหวนปุ่มลอย / ขีดใต้ Decks / ป้าย ▶ ชื่อ deck (true/false)
 
 **review_zoom_keep** – หน้าท่องจำการซูมไว้ใช้ทุกการ์ด (ถ่างนิ้ว / ⌘+ลูกกลิ้ง / ⌘= ⌘-) (true/false) · **review_zoom** = ขนาดที่จำไว้ (1.0 = 100%)
