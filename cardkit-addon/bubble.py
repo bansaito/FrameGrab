@@ -413,12 +413,14 @@ class Menu(QFrame):
         else:
             allb = _chip("↺", "#2A2F38", "#374151", "เริ่มใหม่ทุกชุด: ทุกชุดกลับเป็นค่าเริ่มต้น เช่น 2/1/1 (Shift+R)")
             allb.clicked.connect(lambda: self._do_all(R.reset_all))
-        from . import autostart as AS
-        left = AS.paused_left()
-        cup = _chip("☕", "#3B2F1E" if left else "#2A2F38", "#4B3A22" if left else "#374151",
-                    (f"พักอยู่ อีก {left // 60 + 1} นาที · คลิกเพื่อเลิกพัก/เปลี่ยน" if left
-                     else "พัก: ไม่เข้าท่องเองชั่วคราว"))
-        cup.clicked.connect(lambda: self._pause_menu(cup))
+        cup = _chip("☕")
+        cup.clicked.connect(self._toggle_pause)
+        self._cup = cup
+        self._cup_paused = None
+        self._update_cup()
+        self._cup_timer = QTimer(self)                  # นับถอยหลังทุกวินาที เช่น ☕ 9:45
+        self._cup_timer.timeout.connect(self._update_cup)
+        self._cup_timer.start(1000)
         bottom.addWidget(cup)
         bottom.addWidget(allb)
         bottom.addWidget(gear)
@@ -430,15 +432,29 @@ class Menu(QFrame):
             w.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
-    def _pause_menu(self, btn):
+    def _toggle_pause(self):
+        """☕ คลิก = พัก 10 นาทีทันที · พักอยู่แล้วคลิก = เลิกพัก"""
         from . import autostart as AS
-        m = QMenu(self)
-        for mins in (10, 30, 60):
-            m.addAction(f"☕ พัก {mins} นาที", lambda mins=mins: (AS.pause(mins), self.close()))
         if AS.paused_left():
-            m.addSeparator()
-            m.addAction("เลิกพัก", lambda: (AS.resume(), self.close()))
-        m.exec(btn.mapToGlobal(btn.rect().bottomLeft()))
+            AS.resume(quiet=True)
+        else:
+            AS.pause(10, quiet=True)   # ไม่มีป้าย · ดูเวลาที่ปุ่ม ☕ เลย
+        self._update_cup()
+
+    def _update_cup(self):
+        from . import autostart as AS
+        try:
+            left = AS.paused_left()
+        except Exception:
+            left = 0
+        cup = self._cup
+        cup.setText(f"☕ {left // 60}:{left % 60:02d}" if left else "☕")
+        paused = bool(left)
+        if paused != self._cup_paused:                 # เปลี่ยนสีเฉพาะตอนสถานะเปลี่ยน
+            self._cup_paused = paused
+            cup.setStyleSheet(_CHIP % (("#3B2F1E", "#4B3A22") if paused else ("#2A2F38", "#374151")))
+            cup.setToolTip("พักอยู่ (ไม่เข้าท่องเอง) · คลิก = เลิกพัก" if paused
+                           else "คลิก = พัก 10 นาที (ไม่เข้าท่องเองชั่วคราว)")
 
     # ---- คีย์ลัดตอนเมนูเปิด
     def keyPressEvent(self, ev):

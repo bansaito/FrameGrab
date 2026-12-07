@@ -141,22 +141,24 @@ def _log(reason):
 
 # ---------------------------------------------------------------- พัก / สลับเปิดปิด
 
-def pause(minutes):
+def pause(minutes, quiet=False):
     c = cfg()
     c["auto_pause_until"] = time.time() + minutes * 60
     mw.addonManager.writeConfig(ADDON, c)
     if _auto is not None:
         _auto.reset()
-    tooltip(f"☕ พัก {minutes} นาที · ไม่เข้าท่องเอง", period=1800)
+    if not quiet:
+        tooltip(f"☕ พัก {minutes} นาที · ไม่เข้าท่องเอง", period=1800)
 
 
-def resume():
+def resume(quiet=False):
     c = cfg()
     c.pop("auto_pause_until", None)
     mw.addonManager.writeConfig(ADDON, c)
     if _auto is not None:
         _auto.reset()
-    tooltip("เลิกพักแล้ว", period=1200)
+    if not quiet:
+        tooltip("เลิกพักแล้ว", period=1200)
 
 
 def paused_left():
