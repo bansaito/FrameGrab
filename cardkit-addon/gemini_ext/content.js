@@ -104,9 +104,27 @@
     ui = null;
   }
 
+  // ---- พักชั่วคราว: ผู้ใช้กำลังเปิดเมนู (เช่น เปลี่ยนรุ่น / ระดับการคิด) → ยังไม่เติม ไม่ส่ง
+  //      ปิดเมนูแล้วรออีก 1 วินาที ค่อยทำต่อ (เปิดเมนูซ้ำได้)
+  var lastUser = 0, holdLimit = Date.now() + 120000;
+  ['pointerdown', 'keydown'].forEach(function (t) {
+    document.addEventListener(t, function (e) { if (e.isTrusted) lastUser = Date.now(); }, true);
+  });
+  function menuOpen() {
+    var els = document.querySelectorAll('.cdk-overlay-container [role="menu"], .cdk-overlay-container [role="menuitem"], '
+      + '.cdk-overlay-container [role="menuitemradio"], .mat-mdc-menu-panel');
+    for (var i = 0; i < els.length; i++) { var r = els[i].getBoundingClientRect(); if (r.width && r.height) return true; }
+    return false;
+  }
+  function busy() {
+    if (Date.now() > holdLimit) return false;                 // กันค้าง: พักได้นานสุด 2 นาที
+    return menuOpen() || Date.now() - lastUser < 1000;
+  }
+
   var sent = false;
   function trySend(left) {
     if (sent) return;
+    if (busy()) { setTimeout(function () { trySend(left); }, 250); return; }   // พักไว้ ไม่นับรอบ
     var ed = find(EDITOR);
     if (!has(ed)) {                         // ช่องถูกวาดใหม่ ข้อความหาย → เติมใหม่
       if (ed) insert(ed);
@@ -130,6 +148,7 @@
     (function wait() {
       var ed = find(EDITOR), now = Date.now();
       if (ed) showUI();
+      if (ed && busy()) { setTimeout(wait, 200); return; }   // ผู้ใช้กำลังเลือกในเมนู → รอก่อน
       if (ed && (now - last > 1200 || now - t0 > 15000)) {
         mo.disconnect();
         insert(ed);
