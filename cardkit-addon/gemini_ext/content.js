@@ -1,5 +1,5 @@
 // อ่าน ?prompt= ได้ทุกหน้าของ Gemini (/app, /app/<แชท>, /gem/<Gem>) → เติมลงช่องพิมพ์ → กดส่ง (ปิดได้ที่ไอคอน)
-// v1.7: เลือกโหมด/ระดับการคิดเร็วขึ้น + log · ป้ายกำลังทำงาน · รอหน้าโหลดนิ่งก่อน · รวมเป็นบรรทัดเดียว (Enter = ส่ง) · พิมพ์ครั้งเดียว ไม่เบิ้ล · เช็กซ้ำถ้าช่องถูกวาดใหม่ · ส่งครั้งเดียว
+// v1.3: ป้ายกำลังทำงาน · รอหน้าโหลดนิ่งก่อน · รวมเป็นบรรทัดเดียว (Enter = ส่ง) · พิมพ์ครั้งเดียว ไม่เบิ้ล · เช็กซ้ำถ้าช่องถูกวาดใหม่ · ส่งครั้งเดียว
 (function () {
   var KEY = 'ck_gemini_prompt';
   try {
@@ -7,16 +7,13 @@
     var p = u.searchParams.get('prompt') || u.searchParams.get('ckprompt');
     if (p) {
       sessionStorage.setItem(KEY, p);
-      sessionStorage.setItem(KEY + '_mode', u.searchParams.get('ckmode') || '');
-      sessionStorage.setItem(KEY + '_think', u.searchParams.get('ckthink') || '');
       ['prompt', 'ckprompt', 'ckmode', 'ckthink'].forEach(function (k) { u.searchParams.delete(k); });
       history.replaceState(history.state, '', u.pathname + (u.search || '') + u.hash);
     }
   } catch (e) {}
   var text = sessionStorage.getItem(KEY);
   if (!text) return;
-  var wantMode = sessionStorage.getItem(KEY + '_mode') || '', wantThink = sessionStorage.getItem(KEY + '_think') || '';
-  sessionStorage.removeItem(KEY); sessionStorage.removeItem(KEY + '_mode'); sessionStorage.removeItem(KEY + '_think');
+  sessionStorage.removeItem(KEY);
 
   var EDITOR = ['rich-textarea .ql-editor[contenteditable="true"]', '.ql-editor[contenteditable="true"]',
                 'div[contenteditable="true"][role="textbox"]'];
@@ -107,164 +104,6 @@
     ui = null;
   }
 
-  // ---- เลือกโหมด / ระดับการคิด ในเมนูของ Gemini (ปิดได้ที่ไอคอน · เลือกไม่ติด = ใช้โหมดเดิม ส่งต่อ)
-  // v1.6: (1) รอส่วนเสริมอื่น เช่น Superpower for Gemini สลับรุ่นเสร็จก่อน (ป้ายบนปุ่มรุ่นนิ่ง + ไม่มีเมนูเปิด)
-  //       (2) ตรงอยู่แล้ว = ไม่กด  (3) เลือกเสร็จเช็กป้ายซ้ำ ไม่ตรงลองใหม่ 1 ครั้ง
-  // v1.8: รองรับเมนูหน้าตาใหม่ "รวดเร็ว / ให้เหตุผล / Pro" ด้วย
-  var MODE_RX = {auto: /อัตโนมัติ|\bauto\b/i,
-                 general: /ทั่วไป|ทั่วๆ\s*ไป|ทั่ว ๆ\s*ไป|ความช่วยเหลือในเรื่อง|รวดเร็ว|everyday|general|\bfast\b|hydrogen|ไฮโดรเจน|\bflash\b(?!-lite)/i,
-                 deep: /เจาะลึก|ให้เหตุผล|เหตุผล|thinking|reason|deep|analy|neon|นีออน/i,
-                 code: /โค้ด|\bpro\b|เวอร์ชัน\s*pro|code|complex|carbon|คาร์บอน/i};
-  var MODEL_NAME = /อัตโนมัติ|ทั่วไป|รวดเร็ว|ให้เหตุผล|เจาะลึก|โค้ด|\bpro\b|\bfast\b|thinking|\bflash\b|hydrogen|neon|carbon|ไฮโดรเจน|นีออน|คาร์บอน|gemini/i;
-  var NOT_PICKER = /รูปภาพ|สร้าง|image|create|canvas|video|วิดีโอ|deep research|เครื่องมือ|tools/i;
-  var MODE_IDX = {auto: 0, general: 1, deep: 2, code: 3};
-  var THINK_RX = {low: /ต่ำ|low/i, mid: /ปานกลาง|medium|mid/i, high: /สูง|high/i};
-  var THINK_IDX = {low: 0, mid: 1, high: 2};
-  var THINK_ITEM = /ระดับการคิด|thinking level|think level|reasoning level/i;
-  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
-  function visible(e) { var r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; }
-  function pickerBtn() {
-    var sels = ['[data-test-id="bard-mode-menu-button"]', 'bard-mode-switcher button', 'button[data-test-id*="mode"]',
-                'button[data-test-id*="model"]', '.input-area-switch button', 'button.input-area-switch', '.model-picker button'];
-    for (var i = 0; i < sels.length; i++) { var e = document.querySelector(sels[i]); if (e && visible(e)) return e; }
-    var ed = find(EDITOR); if (!ed) return null;
-    var c = ed;
-    for (var k = 0; k < 6 && c.parentElement; k++) c = c.parentElement;   // ช่องพิมพ์ทั้งกล่อง
-    var bs = c.querySelectorAll('button[aria-haspopup], button[aria-expanded]');
-    for (var j = 0; j < bs.length; j++) {                       // ต้องมีชื่อรุ่นบนปุ่มเท่านั้น (กันไปกดชิป "รูปภาพ" / "สร้าง")
-      var t = (bs[j].innerText || bs[j].getAttribute('aria-label') || '').trim();
-      if (visible(bs[j]) && t && t.length < 40 && MODEL_NAME.test(t) && !NOT_PICKER.test(t)) return bs[j];
-    }
-    return null;
-  }
-  function label() { var b = pickerBtn(); return b ? (b.innerText || '').replace(/\s+/g, ' ').trim() : ''; }
-  function menuItems() {
-    // เฉพาะในกล่องเมนูที่เด้งขึ้น (cdk-overlay) เท่านั้น ไม่แตะปุ่มอื่นในหน้า
-    var all = document.querySelectorAll('.cdk-overlay-container [role="menuitem"], .cdk-overlay-container [role="menuitemradio"], '
-      + '.cdk-overlay-container [role="option"], .cdk-overlay-container .mat-mdc-menu-item, '
-      + '[role="menu"] [role="menuitem"], [role="menu"] [role="menuitemradio"], [role="listbox"] [role="option"]');
-    var out = [];
-    for (var i = 0; i < all.length; i++) if (visible(all[i]) && out.indexOf(all[i]) < 0) out.push(all[i]);
-    return out;
-  }
-  function disabled(e) {
-    if (e.disabled || e.getAttribute('aria-disabled') === 'true' || /disabled|locked/.test(e.className || '')) return true;
-    var ic = e.querySelectorAll('mat-icon');                      // รุ่นที่ล็อก: มีไอคอนกุญแจ
-    for (var i = 0; i < ic.length; i++) {
-      var n = (ic[i].getAttribute('fonticon') || ic[i].getAttribute('data-mat-icon-name') || ic[i].textContent || '').trim();
-      if (n === 'lock') return true;
-    }
-    return false;
-  }
-  function checked(e) {                                           // ตัวที่เลือกอยู่แล้ว (มีเครื่องหมายถูก)
-    if (e.getAttribute('aria-checked') === 'true' || e.getAttribute('aria-selected') === 'true') return true;
-    if (/\b(selected|is-selected|active|checked)\b/.test(e.className || '')) return true;
-    var ic = e.querySelectorAll('mat-icon');
-    for (var i = 0; i < ic.length; i++) {
-      var n = (ic[i].getAttribute('fonticon') || ic[i].getAttribute('data-mat-icon-name') || ic[i].textContent || '').trim();
-      if (n === 'check' || n === 'done') return true;
-    }
-    return false;
-  }
-  function pick(items, rx, idx) {
-    for (var i = 0; i < items.length; i++) if (rx.test(items[i].innerText || '')) return items[i];
-    return idx >= 0 ? (items[idx] || null) : null;
-  }
-  function esc() { document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', code: 'Escape', bubbles: true})); }
-  async function waitStable(stableMs, maxMs) {                     // (1) รอป้ายรุ่นนิ่ง + ไม่มีเมนูเปิด
-    var t0 = Date.now(), last = label(), since = Date.now();
-    while (Date.now() - t0 < maxMs) {
-      await sleep(150);
-      var l = label();
-      if (l !== last || menuItems().length) { last = l; since = Date.now(); continue; }
-      if (Date.now() - since >= stableMs) return;
-    }
-  }
-  async function openMenu() {
-    if (menuItems().length) { esc(); await sleep(250); }
-    var b = pickerBtn(); if (!b) return null;
-    b.click();
-    for (var i = 0; i < 15; i++) { await sleep(100); var it = menuItems(); if (it.length) return it; }
-    return null;
-  }
-  function store(get) {
-    return new Promise(function (r) {
-      try { chrome.storage.local.get(get, function (o) { r(o || get); }); } catch (e) { r(get); }
-    });
-  }
-  async function doMode() {
-    var items = await openMenu(); if (!items) { log('เปิดเมนูรุ่นไม่ได้ (ไม่เจอปุ่ม)'); return; }
-    log('เมนู: ' + items.map(desc).join(' | '));
-    var modes = items.filter(function (e) { return !THINK_ITEM.test(e.innerText || ''); });
-    var m = pick(modes, MODE_RX[wantMode], -1);                 // ต้องตรงชื่อเท่านั้น ไม่เดาตามลำดับ
-    if (m && !disabled(m) && !checked(m)) { log('กดรุ่น ' + desc(m)); press(m); }
-    else { log('ไม่กดรุ่น: ' + (m ? desc(m) : 'ไม่เจอ')); esc(); }   // (2) เลือกอยู่แล้ว/ล็อก = ไม่กด
-    await sleep(350);
-  }
-  async function doThink() {
-    var items = await openMenu(); if (!items) { log('เปิดเมนูไม่ได้ (การคิด)'); return; }
-    var tItem = items.filter(function (e) { return THINK_ITEM.test(e.innerText || ''); })[0];
-    log('ปุ่มระดับการคิด: ' + (tItem ? desc(tItem) : 'ไม่เจอ'));
-    if (tItem && !disabled(tItem)) {
-      var before = menuItems();
-      ['mouseenter', 'mouseover'].forEach(function (t) { tItem.dispatchEvent(new MouseEvent(t, {bubbles: true})); });
-      tItem.click();
-      var sub = [];
-      for (var i = 0; i < 15 && !sub.length; i++) {
-        await sleep(100);
-        sub = menuItems().filter(function (e) { return before.indexOf(e) < 0; });
-      }
-      log('เมนูย่อย: ' + (sub.length ? sub.map(desc).join(' | ') : 'ไม่ขึ้น'));
-      var t = sub.length ? pick(sub, THINK_RX[wantThink], THINK_IDX[wantThink]) : null;
-      if (t && !disabled(t) && !checked(t)) { log('กดระดับ ' + desc(t)); press(t); }
-      else log('ไม่กดระดับ: ' + (t ? desc(t) : 'ไม่เจอ'));
-    }
-    await sleep(200);
-    if (menuItems().length) esc();
-    await sleep(300);
-  }
-  // ---- บันทึกการทำงานล่าสุด (กดไอคอนส่วนเสริม → คัดลอก log) ไว้ดูว่ากดอะไรไป
-  var LOG = [], T0 = Date.now();
-  function log(msg) {
-    LOG.push(((Date.now() - T0) / 1000).toFixed(1) + 's ' + msg);
-    try { chrome.storage.local.set({debugLog: LOG.join('\n')}); } catch (e) {}
-  }
-  function desc(e) {
-    return (e.getAttribute('role') || e.tagName.toLowerCase()) + ' "' + (e.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 50) + '"'
-      + (checked(e) ? ' [✓]' : '') + (disabled(e) ? ' [ล็อก]' : '');
-  }
-  function press(e) {                                             // กดให้เหมือนคนกด (บางเมนูไม่รับ click เปล่า)
-    var r = e.getBoundingClientRect(), o = {bubbles: true, cancelable: true, clientX: r.left + r.width / 2,
-      clientY: r.top + r.height / 2, view: window};
-    e.click();                                                    // คลิกธรรมดา (แบบที่ Send to Gemini ใช้แล้วได้ผล)
-  }
-
-  async function chooseMode() {
-    try {
-      var o = await store({pickMode: true, labelMap: {}});
-      var hasMode = !!MODE_RX[wantMode], hasThink = !!THINK_RX[wantThink];
-      log('ต้องการ: โหมด=' + (wantMode || '-') + ' การคิด=' + (wantThink || '-') + ' · ป้ายตอนนี้ "' + label() + '"');
-      if (o.pickMode === false || (!hasMode && !hasThink)) {
-        await waitStable(600, 3000);                              // "ไม่เปลี่ยน": รอส่วนเสริมอื่นทำเสร็จก่อนส่ง
-        return;
-      }
-      await waitStable(700, 4000);                                // (1) รอส่วนเสริมอื่น (เร็วขึ้น)
-      log('ป้ายนิ่งแล้ว "' + label() + '"');
-      var key = wantMode + '|' + wantThink, map = o.labelMap || {};
-      var l0 = label();
-      if (l0 && map[key] && l0 === map[key]) { log('ตรงอยู่แล้ว ข้าม'); return; }   // (2)
-      if (hasMode) await doMode();
-      if (hasThink) await doThink();
-      await waitStable(400, 2000);
-      var l = label();
-      log('เสร็จ ป้าย "' + l + '"');
-      if (l && hasMode && map[key] !== l) {                       // จำป้ายของชุดนี้ไว้ ครั้งหน้าข้ามได้เลย
-        map[key] = l;
-        try { chrome.storage.local.set({labelMap: map}); } catch (e) {}
-      }
-    } catch (e) { log('ผิดพลาด ' + e); try { esc(); } catch (e2) {} }
-  }
-
   var sent = false;
   function trySend(left) {
     if (sent) return;
@@ -284,24 +123,20 @@
   }
 
   // รอจนช่องพิมพ์โผล่และหน้านิ่ง (ไม่มีอะไรเปลี่ยน 1.2 วินาที) — แชทเดิมโหลดข้อความเก่าเสร็จก่อน
-  var t0 = Date.now(), last = Date.now(), edSeen = 0;      // ช่องพิมพ์โผล่แล้วรอไม่เกิน 2.5 วิ (เดิมรอได้ถึง 15 วิ = ช้า)
+  var t0 = Date.now(), last = Date.now();
   var mo = new MutationObserver(function () { last = Date.now(); });
   function start() {
     try { mo.observe(document.documentElement, {childList: true, subtree: true}); } catch (e) {}
     (function wait() {
       var ed = find(EDITOR), now = Date.now();
-      if (ed) { showUI(); if (!edSeen) { edSeen = now; log('เจอช่องพิมพ์'); } }
-      if (ed && (now - last > 800 || (edSeen && now - edSeen > 2500))) {
+      if (ed) showUI();
+      if (ed && (now - last > 1200 || now - t0 > 15000)) {
         mo.disconnect();
-        log('หน้านิ่งแล้ว เริ่มเลือก');
-        chooseMode().then(function () {
-        ed = find(EDITOR) || ed;
         insert(ed);
         setTimeout(function () {
           if (opt.autoSend) trySend(30);
           else setTimeout(function () { var e = find(EDITOR); if (!has(e) && e) insert(e); hideUI(); }, 800);
         }, 500);
-        });
         return;
       }
       if (now - t0 < 40000) setTimeout(wait, 200); else hideUI();
