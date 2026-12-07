@@ -110,12 +110,17 @@
   // ---- เลือกโหมด / ระดับการคิด ในเมนูของ Gemini (ปิดได้ที่ไอคอน · เลือกไม่ติด = ใช้โหมดเดิม ส่งต่อ)
   // v1.6: (1) รอส่วนเสริมอื่น เช่น Superpower for Gemini สลับรุ่นเสร็จก่อน (ป้ายบนปุ่มรุ่นนิ่ง + ไม่มีเมนูเปิด)
   //       (2) ตรงอยู่แล้ว = ไม่กด  (3) เลือกเสร็จเช็กป้ายซ้ำ ไม่ตรงลองใหม่ 1 ครั้ง
-  var MODE_RX = {auto: /อัตโนมัติ|auto/i, general: /ทั่วไป|everyday|general|fast|hydrogen|\bflash\b(?!-lite)/i,
-                 deep: /เจาะลึก|deep|reason|analy|neon|\bpro\b/i, code: /โค้ด|code|complex|carbon/i};
+  // v1.8: รองรับเมนูหน้าตาใหม่ "รวดเร็ว / ให้เหตุผล / Pro" ด้วย
+  var MODE_RX = {auto: /อัตโนมัติ|\bauto\b/i,
+                 general: /ทั่วไป|รวดเร็ว|everyday|general|\bfast\b|hydrogen|ไฮโดรเจน|\bflash\b(?!-lite)/i,
+                 deep: /เจาะลึก|ให้เหตุผล|เหตุผล|thinking|reason|deep|analy|neon|นีออน/i,
+                 code: /โค้ด|\bpro\b|เวอร์ชัน\s*pro|code|complex|carbon|คาร์บอน/i};
+  var MODEL_NAME = /อัตโนมัติ|ทั่วไป|รวดเร็ว|ให้เหตุผล|เจาะลึก|โค้ด|\bpro\b|\bfast\b|thinking|\bflash\b|hydrogen|neon|carbon|ไฮโดรเจน|นีออน|คาร์บอน|gemini/i;
+  var NOT_PICKER = /รูปภาพ|สร้าง|image|create|canvas|video|วิดีโอ|deep research|เครื่องมือ|tools/i;
   var MODE_IDX = {auto: 0, general: 1, deep: 2, code: 3};
   var THINK_RX = {low: /ต่ำ|low/i, mid: /ปานกลาง|medium|mid/i, high: /สูง|high/i};
   var THINK_IDX = {low: 0, mid: 1, high: 2};
-  var THINK_ITEM = /ระดับการคิด|thinking|think/i;
+  var THINK_ITEM = /ระดับการคิด|thinking level|think level|reasoning level/i;
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   function visible(e) { var r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; }
   function pickerBtn() {
@@ -126,12 +131,18 @@
     var c = ed;
     for (var k = 0; k < 6 && c.parentElement; k++) c = c.parentElement;   // ช่องพิมพ์ทั้งกล่อง
     var bs = c.querySelectorAll('button[aria-haspopup], button[aria-expanded]');
-    for (var j = 0; j < bs.length; j++) if (visible(bs[j]) && norm(bs[j].innerText)) return bs[j];
+    for (var j = 0; j < bs.length; j++) {                       // ต้องมีชื่อรุ่นบนปุ่มเท่านั้น (กันไปกดชิป "รูปภาพ" / "สร้าง")
+      var t = (bs[j].innerText || bs[j].getAttribute('aria-label') || '').trim();
+      if (visible(bs[j]) && t && t.length < 40 && MODEL_NAME.test(t) && !NOT_PICKER.test(t)) return bs[j];
+    }
     return null;
   }
   function label() { var b = pickerBtn(); return b ? (b.innerText || '').replace(/\s+/g, ' ').trim() : ''; }
   function menuItems() {
-    var all = document.querySelectorAll('[role="menuitem"], [role="menuitemradio"], .mat-mdc-menu-item');
+    // เฉพาะในกล่องเมนูที่เด้งขึ้น (cdk-overlay) เท่านั้น ไม่แตะปุ่มอื่นในหน้า
+    var all = document.querySelectorAll('.cdk-overlay-container [role="menuitem"], .cdk-overlay-container [role="menuitemradio"], '
+      + '.cdk-overlay-container [role="option"], .cdk-overlay-container .mat-mdc-menu-item, '
+      + '[role="menu"] [role="menuitem"], [role="menu"] [role="menuitemradio"], [role="listbox"] [role="option"]');
     var out = [];
     for (var i = 0; i < all.length; i++) if (visible(all[i]) && out.indexOf(all[i]) < 0) out.push(all[i]);
     return out;
@@ -157,7 +168,7 @@
   }
   function pick(items, rx, idx) {
     for (var i = 0; i < items.length; i++) if (rx.test(items[i].innerText || '')) return items[i];
-    return items[idx] || null;
+    return idx >= 0 ? (items[idx] || null) : null;
   }
   function esc() { document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', code: 'Escape', bubbles: true})); }
   async function waitStable(stableMs, maxMs) {                     // (1) รอป้ายรุ่นนิ่ง + ไม่มีเมนูเปิด
@@ -185,7 +196,7 @@
     var items = await openMenu(); if (!items) { log('เปิดเมนูรุ่นไม่ได้ (ไม่เจอปุ่ม)'); return; }
     log('เมนู: ' + items.map(desc).join(' | '));
     var modes = items.filter(function (e) { return !THINK_ITEM.test(e.innerText || ''); });
-    var m = pick(modes, MODE_RX[wantMode], MODE_IDX[wantMode]);
+    var m = pick(modes, MODE_RX[wantMode], -1);                 // ต้องตรงชื่อเท่านั้น ไม่เดาตามลำดับ
     if (m && !disabled(m) && !checked(m)) { log('กดรุ่น ' + desc(m)); press(m); }
     else { log('ไม่กดรุ่น: ' + (m ? desc(m) : 'ไม่เจอ')); esc(); }   // (2) เลือกอยู่แล้ว/ล็อก = ไม่กด
     await sleep(350);
