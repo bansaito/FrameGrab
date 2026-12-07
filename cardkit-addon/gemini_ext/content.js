@@ -1,5 +1,5 @@
 // อ่าน ?prompt= ได้ทุกหน้าของ Gemini (/app, /app/<แชท>, /gem/<Gem>) → เติมลงช่องพิมพ์ → กดส่ง (ปิดได้ที่ไอคอน)
-// v1.5: เลือกโหมด/ระดับการคิด · ป้ายกำลังทำงาน · รอหน้าโหลดนิ่งก่อน · รวมเป็นบรรทัดเดียว (Enter = ส่ง) · พิมพ์ครั้งเดียว ไม่เบิ้ล · เช็กซ้ำถ้าช่องถูกวาดใหม่ · ส่งครั้งเดียว
+// v1.6: เลือกโหมด/ระดับการคิด (ไม่ชน Superpower) · ป้ายกำลังทำงาน · รอหน้าโหลดนิ่งก่อน · รวมเป็นบรรทัดเดียว (Enter = ส่ง) · พิมพ์ครั้งเดียว ไม่เบิ้ล · เช็กซ้ำถ้าช่องถูกวาดใหม่ · ส่งครั้งเดียว
 (function () {
   var KEY = 'ck_gemini_prompt';
   try {
@@ -108,8 +108,10 @@
   }
 
   // ---- เลือกโหมด / ระดับการคิด ในเมนูของ Gemini (ปิดได้ที่ไอคอน · เลือกไม่ติด = ใช้โหมดเดิม ส่งต่อ)
-  var MODE_RX = {auto: /อัตโนมัติ|auto/i, general: /ทั่วไป|everyday|general|fast/i,
-                 deep: /เจาะลึก|deep|reason|analy/i, code: /โค้ด|code|complex/i};
+  // v1.6: (1) รอส่วนเสริมอื่น เช่น Superpower for Gemini สลับรุ่นเสร็จก่อน (ป้ายบนปุ่มรุ่นนิ่ง + ไม่มีเมนูเปิด)
+  //       (2) ตรงอยู่แล้ว = ไม่กด  (3) เลือกเสร็จเช็กป้ายซ้ำ ไม่ตรงลองใหม่ 1 ครั้ง
+  var MODE_RX = {auto: /อัตโนมัติ|auto/i, general: /ทั่วไป|everyday|general|fast|hydrogen|\bflash\b(?!-lite)/i,
+                 deep: /เจาะลึก|deep|reason|analy|neon|\bpro\b/i, code: /โค้ด|code|complex|carbon/i};
   var MODE_IDX = {auto: 0, general: 1, deep: 2, code: 3};
   var THINK_RX = {low: /ต่ำ|low/i, mid: /ปานกลาง|medium|mid/i, high: /สูง|high/i};
   var THINK_IDX = {low: 0, mid: 1, high: 2};
@@ -127,6 +129,7 @@
     for (var j = 0; j < bs.length; j++) if (visible(bs[j]) && norm(bs[j].innerText)) return bs[j];
     return null;
   }
+  function label() { var b = pickerBtn(); return b ? (b.innerText || '').replace(/\s+/g, ' ').trim() : ''; }
   function menuItems() {
     var all = document.querySelectorAll('[role="menuitem"], [role="menuitemradio"], .mat-mdc-menu-item');
     var out = [];
@@ -134,53 +137,107 @@
     return out;
   }
   function disabled(e) {
-    return e.disabled || e.getAttribute('aria-disabled') === 'true' || /disabled|locked/.test(e.className || '');
+    if (e.disabled || e.getAttribute('aria-disabled') === 'true' || /disabled|locked/.test(e.className || '')) return true;
+    var ic = e.querySelectorAll('mat-icon');                      // รุ่นที่ล็อก: มีไอคอนกุญแจ
+    for (var i = 0; i < ic.length; i++) {
+      var n = (ic[i].getAttribute('fonticon') || ic[i].getAttribute('data-mat-icon-name') || ic[i].textContent || '').trim();
+      if (n === 'lock') return true;
+    }
+    return false;
+  }
+  function checked(e) {                                           // ตัวที่เลือกอยู่แล้ว (มีเครื่องหมายถูก)
+    if (e.getAttribute('aria-checked') === 'true' || e.getAttribute('aria-selected') === 'true') return true;
+    if (/\b(selected|is-selected|active|checked)\b/.test(e.className || '')) return true;
+    var ic = e.querySelectorAll('mat-icon');
+    for (var i = 0; i < ic.length; i++) {
+      var n = (ic[i].getAttribute('fonticon') || ic[i].getAttribute('data-mat-icon-name') || ic[i].textContent || '').trim();
+      if (n === 'check' || n === 'done') return true;
+    }
+    return false;
   }
   function pick(items, rx, idx) {
     for (var i = 0; i < items.length; i++) if (rx.test(items[i].innerText || '')) return items[i];
     return items[idx] || null;
   }
-  function esc() { document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); }
+  function esc() { document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', code: 'Escape', bubbles: true})); }
+  async function waitStable(stableMs, maxMs) {                     // (1) รอป้ายรุ่นนิ่ง + ไม่มีเมนูเปิด
+    var t0 = Date.now(), last = label(), since = Date.now();
+    while (Date.now() - t0 < maxMs) {
+      await sleep(150);
+      var l = label();
+      if (l !== last || menuItems().length) { last = l; since = Date.now(); continue; }
+      if (Date.now() - since >= stableMs) return;
+    }
+  }
   async function openMenu() {
+    if (menuItems().length) { esc(); await sleep(250); }
     var b = pickerBtn(); if (!b) return null;
     b.click();
     for (var i = 0; i < 15; i++) { await sleep(100); var it = menuItems(); if (it.length) return it; }
     return null;
   }
+  function store(get) {
+    return new Promise(function (r) {
+      try { chrome.storage.local.get(get, function (o) { r(o || get); }); } catch (e) { r(get); }
+    });
+  }
+  async function doMode() {
+    var items = await openMenu(); if (!items) return;
+    var modes = items.filter(function (e) { return !THINK_ITEM.test(e.innerText || ''); });
+    var m = pick(modes, MODE_RX[wantMode], MODE_IDX[wantMode]);
+    if (m && !disabled(m) && !checked(m)) m.click(); else esc();   // (2) เลือกอยู่แล้ว/ล็อก = ไม่กด
+    await sleep(400);
+  }
+  async function doThink() {
+    var items = await openMenu(); if (!items) return;
+    var tItem = items.filter(function (e) { return THINK_ITEM.test(e.innerText || ''); })[0];
+    if (tItem && !disabled(tItem)) {
+      var before = menuItems();
+      ['mouseenter', 'mouseover'].forEach(function (t) { tItem.dispatchEvent(new MouseEvent(t, {bubbles: true})); });
+      tItem.click();
+      var sub = [];
+      for (var i = 0; i < 15 && !sub.length; i++) {
+        await sleep(100);
+        sub = menuItems().filter(function (e) { return before.indexOf(e) < 0; });
+      }
+      var t = sub.length ? pick(sub, THINK_RX[wantThink], THINK_IDX[wantThink]) : null;
+      if (t && !disabled(t) && !checked(t)) t.click();
+    }
+    await sleep(200);
+    if (menuItems().length) esc();
+    await sleep(300);
+  }
   async function chooseMode() {
     try {
-      var on = true;
-      try { on = (await new Promise(function (r) { chrome.storage.local.get({pickMode: true}, function (o) { r(o.pickMode); }); })); } catch (e) {}
-      if (!on || (!MODE_RX[wantMode] && !THINK_RX[wantThink])) return;
-      if (MODE_RX[wantMode]) {
-        var items = await openMenu();
-        if (items) {
-          var modes = items.filter(function (e) { return !THINK_ITEM.test(e.innerText || ''); });
-          var m = pick(modes, MODE_RX[wantMode], MODE_IDX[wantMode]);
-          if (m && !disabled(m)) m.click(); else esc();
-          await sleep(400);
-        }
+      var o = await store({pickMode: true, labelMap: {}});
+      var hasMode = !!MODE_RX[wantMode], hasThink = !!THINK_RX[wantThink];
+      if (o.pickMode === false || (!hasMode && !hasThink)) {
+        await waitStable(800, 4000);                              // "ไม่เปลี่ยน": รอส่วนเสริมอื่นทำเสร็จก่อนส่ง
+        return;
       }
-      if (THINK_RX[wantThink]) {
-        var items2 = await openMenu();
-        if (items2) {
-          var tItem = items2.filter(function (e) { return THINK_ITEM.test(e.innerText || ''); })[0];
-          if (tItem) {
-            var before = menuItems();
-            ['mouseenter', 'mouseover'].forEach(function (t) { tItem.dispatchEvent(new MouseEvent(t, {bubbles: true})); });
-            tItem.click();
-            var sub = [];
-            for (var i = 0; i < 15 && !sub.length; i++) {
-              await sleep(100);
-              sub = menuItems().filter(function (e) { return before.indexOf(e) < 0; });
-            }
-            var t = sub.length ? pick(sub, THINK_RX[wantThink], THINK_IDX[wantThink]) : null;
-            if (t && !disabled(t)) t.click();
+      await waitStable(1200, 8000);                               // (1)
+      var key = wantMode + '|' + wantThink, map = o.labelMap || {};
+      function ok() {
+        var l = label();
+        if (!l) return false;
+        if (map[key]) return l === map[key];                      // เคยเลือกชุดนี้แล้ว → รู้ว่าป้ายต้องเป็นแบบไหน
+        return !hasMode && hasThink && THINK_RX[wantThink].test(l);
+      }
+      if (ok()) return;                                           // (2) ตรงอยู่แล้ว ไม่แตะเมนู
+      for (var round = 0; round < 2; round++) {                   // (3) ไม่ตรง → ลองใหม่อีก 1 ครั้ง
+        if (hasMode) await doMode();
+        if (hasThink) await doThink();
+        await waitStable(600, 3000);
+        var l = label();
+        var good = map[key] ? l === map[key] : (!hasThink || THINK_RX[wantThink].test(l));
+        if (good) {
+          if (l && map[key] !== l) {
+            map[key] = l;
+            try { chrome.storage.local.set({labelMap: map}); } catch (e) {}
           }
-          await sleep(200);
-          if (menuItems().length) esc();
-          await sleep(300);
+          return;
         }
+        if (map[key]) delete map[key];                            // ป้ายที่จำไว้อาจเก่า (Gemini เปลี่ยนชื่อ)
       }
     } catch (e) { try { esc(); } catch (e2) {} }
   }
