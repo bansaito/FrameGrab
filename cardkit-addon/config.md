@@ -80,6 +80,8 @@
 
 **decks_hide_empty** – หน้า Decks ซ่อน deck ที่ไม่มีการ์ดวันนี้ (มีปุ่ม "แสดงทั้งหมด" ท้ายตาราง) (true/false)
 
+**plus_hint** – ชี้ปุ่ม ➕ อีก 1 รอบ ล่างหน้า deck = โชว์ปุ่มลัดจาง ๆ ทางขวา (true/false)
+
 **auto_ind_row** – ป้ายนับ: เส้นเขียววิ่งรอบแถว deck (true/false)
 
 **auto_ind_bar / auto_ind_bubble / auto_ind_toolbar / auto_ind_pill** – ป้ายนับถอยหลังเข้าท่องเอง: แถบขอบบน / วงแหวนปุ่มลอย / ขีดใต้ Decks / ป้าย ▶ ชื่อ deck (true/false)

@@ -1029,9 +1029,65 @@ def on_overview_bottom(link_handler, links):
     return handler
 
 
+# ชี้ปุ่ม "➕ อีก 1 รอบ" ด้านล่าง → ปุ่มลัดจาง ๆ ทางขวา ไม่มีกรอบ (สวิตช์ plus_hint)
+_HINT_JS = r"""
+(function(txt){
+  var b = document.querySelector('button[onclick*="cardkit_round"]');
+  if (!b || !txt) return;
+  var old = document.getElementById('ck-sc-hint'); if (old) old.remove();
+  if (!document.getElementById('ck-sc-css')) {
+    var st = document.createElement('style'); st.id = 'ck-sc-css';
+    st.textContent = '#ck-sc-hint{opacity:0;transition:opacity .15s;margin-left:6px;font-size:.85em;'
+      + 'pointer-events:none;white-space:nowrap;vertical-align:middle}'
+      + 'button[onclick*="cardkit_round"]:hover + #ck-sc-hint{opacity:.5}';
+    document.head.appendChild(st);
+  }
+  var h = document.createElement('span'); h.id = 'ck-sc-hint'; h.textContent = txt;
+  b.insertAdjacentElement('afterend', h);
+})(%s);
+"""
+
+
+def _hint_text():
+    try:
+        import json
+        import sys
+        from . import shortcuts as SC
+        keys = SC.get("plus_now")
+        if not keys:
+            return json.dumps("")
+        t = keys[0]
+        if sys.platform == "darwin":
+            t = t.replace("Shift+", "⇧")
+        return json.dumps(t)
+    except Exception:
+        return '""'
+
+
+def _show_hint(*_a):
+    try:
+        from .mqa import on
+        if not on("plus_hint"):
+            return
+    except Exception:
+        return
+    js = _HINT_JS % _hint_text()
+    for d in (100, 500, 1200):
+        QTimer.singleShot(d, lambda js=js: _eval_bottom(js))
+
+
+def _eval_bottom(js):
+    try:
+        if mw.state == "overview":
+            mw.overview.bottom.web.eval(js)
+    except Exception:
+        pass
+
+
 gui_hooks.main_window_did_init.append(setup_menu)
 gui_hooks.profile_did_open.append(align_presets)
 gui_hooks.overview_will_render_bottom.append(on_overview_bottom)
+gui_hooks.overview_did_refresh.append(_show_hint)
 
 
 # ---------------------------------------------------------------- due list on Congratulations
