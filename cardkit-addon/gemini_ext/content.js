@@ -112,7 +112,7 @@
   //       (2) ตรงอยู่แล้ว = ไม่กด  (3) เลือกเสร็จเช็กป้ายซ้ำ ไม่ตรงลองใหม่ 1 ครั้ง
   // v1.8: รองรับเมนูหน้าตาใหม่ "รวดเร็ว / ให้เหตุผล / Pro" ด้วย
   var MODE_RX = {auto: /อัตโนมัติ|\bauto\b/i,
-                 general: /ทั่วไป|รวดเร็ว|everyday|general|\bfast\b|hydrogen|ไฮโดรเจน|\bflash\b(?!-lite)/i,
+                 general: /ทั่วไป|ทั่วๆ\s*ไป|ทั่ว ๆ\s*ไป|ความช่วยเหลือในเรื่อง|รวดเร็ว|everyday|general|\bfast\b|hydrogen|ไฮโดรเจน|\bflash\b(?!-lite)/i,
                  deep: /เจาะลึก|ให้เหตุผล|เหตุผล|thinking|reason|deep|analy|neon|นีออน/i,
                  code: /โค้ด|\bpro\b|เวอร์ชัน\s*pro|code|complex|carbon|คาร์บอน/i};
   var MODEL_NAME = /อัตโนมัติ|ทั่วไป|รวดเร็ว|ให้เหตุผล|เจาะลึก|โค้ด|\bpro\b|\bfast\b|thinking|\bflash\b|hydrogen|neon|carbon|ไฮโดรเจน|นีออน|คาร์บอน|gemini/i;
@@ -124,8 +124,8 @@
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   function visible(e) { var r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; }
   function pickerBtn() {
-    var sels = ['[data-test-id="bard-mode-menu-button"]', 'bard-mode-switcher button', '.model-picker button',
-                'button.input-area-switch'];
+    var sels = ['[data-test-id="bard-mode-menu-button"]', 'bard-mode-switcher button', 'button[data-test-id*="mode"]',
+                'button[data-test-id*="model"]', '.input-area-switch button', 'button.input-area-switch', '.model-picker button'];
     for (var i = 0; i < sels.length; i++) { var e = document.querySelector(sels[i]); if (e && visible(e)) return e; }
     var ed = find(EDITOR); if (!ed) return null;
     var c = ed;
@@ -236,10 +236,7 @@
   function press(e) {                                             // กดให้เหมือนคนกด (บางเมนูไม่รับ click เปล่า)
     var r = e.getBoundingClientRect(), o = {bubbles: true, cancelable: true, clientX: r.left + r.width / 2,
       clientY: r.top + r.height / 2, view: window};
-    ['pointerdown', 'mousedown', 'pointerup', 'mouseup'].forEach(function (t) {
-      try { e.dispatchEvent(new (t.indexOf('pointer') === 0 ? PointerEvent : MouseEvent)(t, o)); } catch (x) {}
-    });
-    e.click();
+    e.click();                                                    // คลิกธรรมดา (แบบที่ Send to Gemini ใช้แล้วได้ผล)
   }
 
   async function chooseMode() {
