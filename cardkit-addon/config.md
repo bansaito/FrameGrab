@@ -86,8 +86,6 @@
 
 **auto_ind_bar / auto_ind_bubble / auto_ind_toolbar / auto_ind_pill** – ป้ายนับถอยหลังเข้าท่องเอง: แถบขอบบน / วงแหวนปุ่มลอย / ขีดใต้ Decks / ป้าย ▶ ชื่อ deck (true/false)
 
-**review_zoom_keep** – หน้าท่องจำการซูมไว้ใช้ทุกการ์ด (ถ่างนิ้ว / ⌘+ลูกกลิ้ง / ⌘= ⌘-) (true/false) · **review_zoom** = ขนาดที่จำไว้ (1.0 = 100%)
-
 **decks_keep_unhidden_empty** – deck ที่ไม่ได้กดซ่อนเอง แสดงเสมอแม้ไม่มีการ์ด (false = ซ่อน deck ที่เป็น 0 ด้วย) (true/false)
 
 **decks_rounds_only** – หน้า Decks แสดงเฉพาะ deck ในชุด Rounds (true/false)
