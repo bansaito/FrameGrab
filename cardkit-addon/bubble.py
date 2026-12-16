@@ -356,6 +356,19 @@ class Menu(QFrame):
         row.addStretch(1)
         lay.addLayout(row)
 
+        # พรีเซ็ต "เพิ่มครั้งละ" (1·1·1 / 2·1·1 …) · คลิก = สลับ · T = วนสลับ · ＋ = เก็บค่าตอนนี้เป็นพรีเซ็ต
+        self._preset_chips = []
+        try:
+            from .mqa import on as _on
+            if _on("step_presets"):
+                prow = QHBoxLayout()
+                prow.setSpacing(4)
+                self._preset_row = prow
+                self._build_presets()
+                lay.addLayout(prow)
+        except Exception as e:
+            print("[cardkit presets]", e)
+
         # ชุดอื่น: ชิปเล็ก (คลิก = สลับ)
         others = [x for x in gs if x["name"] != g["name"]]
         if others:
@@ -475,6 +488,9 @@ class Menu(QFrame):
             self._study(self.g["name"])                 # ท่องชุดหลัก (ชุดที่แสดงอยู่)
         elif SC.match(ev, "menu"):
             self.close()                                # ปุ่มเปิดเมนูอีกครั้ง = ปิด
+        elif SC.match(ev, "preset") and getattr(self, "_preset_chips", None) is not None \
+                and hasattr(self, "_preset_row"):
+            self._cycle_preset()                        # T = สลับพรีเซ็ตเพิ่มครั้งละ
         elif SC.match(ev, "eye"):
             if not ev.isAutoRepeat():
                 self._eye_fx.setOpacity(1.0)
@@ -535,6 +551,69 @@ class Menu(QFrame):
         if g is not None:
             _set_cfg(LAST_KEY, name)
             QTimer.singleShot(0, lambda: R.study_set(g))
+
+    # ---- พรีเซ็ต "เพิ่มครั้งละ"
+    _PCHIP = ("QPushButton{color:%s;background:%s;border:none;border-radius:9px;padding:2px 9px;font-size:11px;}"
+              "QPushButton:hover{background:%s;}")
+
+    def _build_presets(self):
+        row = self._preset_row
+        while row.count():
+            it = row.takeAt(0)
+            if it.widget():
+                it.widget().deleteLater()
+        self._preset_chips = []
+        cur = R.preset_index(self.g)
+        for i, p in enumerate(R.step_presets()):
+            b = QPushButton(R.preset_text(p))
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.setStyleSheet(self._PCHIP % (("#86EFAC", "#14532D", "#166534") if i == cur
+                                           else ("#9CA3AF", "#2A2F38", "#374151")))
+            b.setToolTip("เพิ่มครั้งละ (ไล่ตาม deck ในชุด) · คลิกขวา = ลบพรีเซ็ตนี้")
+            b.clicked.connect(lambda _=False, p=p: self._use_preset(p))
+            b.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+            b.customContextMenuRequested.connect(lambda _pos, p=p: self._del_preset(p))
+            row.addWidget(b)
+            self._preset_chips.append(b)
+        if cur < 0:
+            add = QPushButton("＋ " + R.preset_text(R.group_steps(self.g)))
+            add.setToolTip("เก็บค่าเพิ่มครั้งละตอนนี้เป็นพรีเซ็ต")
+        else:
+            add = QPushButton("＋")
+            add.setToolTip("เพิ่มพรีเซ็ต: ตั้งค่าเพิ่มครั้งละในหน้าตั้งค่าชุดท่อง แล้วกด ＋ เพื่อเก็บไว้")
+        add.setCursor(Qt.CursorShape.PointingHandCursor)
+        add.setStyleSheet(self._PCHIP % ("#9CA3AF", "#2A2F38", "#374151"))
+        add.clicked.connect(self._add_preset)
+        row.addWidget(add)
+        row.addStretch(1)
+        self.adjustSize()
+
+    def _use_preset(self, p):
+        R.apply_step_preset(self.g, p)
+        self._build_presets()
+
+    def _cycle_preset(self):
+        ps = R.step_presets()
+        if not ps:
+            return
+        i = R.preset_index(self.g)
+        self._use_preset(ps[(i + 1) % len(ps)])
+
+    def _add_preset(self):
+        cur = R.group_steps(self.g)
+        ps = R.step_presets()
+        if R.preset_index(self.g) < 0 and cur and any(cur):
+            ps.append(cur)
+            R.save_step_presets(ps)
+            self._build_presets()
+        else:
+            self.close()
+            R.open_settings()
+
+    def _del_preset(self, p):
+        ps = [x for x in R.step_presets() if x != p]
+        R.save_step_presets(ps)
+        self._build_presets()
 
     def _switch(self, name):
         b = self.bubble

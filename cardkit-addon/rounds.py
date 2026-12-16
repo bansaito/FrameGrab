@@ -32,6 +32,8 @@ BROWSE_NEW = "rounds_browse_new"             # 🔍 ดูการ์ดที�
 CUR_FIRST = "rounds_current_first"           # ชุดของ deck ที่เลือกอยู่ขึ้นบนสุดในเมนู (ค่าเริ่มต้น: เปิด)
 FOLD_KEY = "rounds_congrats_folded"         # deck แม่ที่พับไว้ในตารางหน้าท่องเสร็จ
 MAX_DECKS = 3
+STEP_PRESETS = "rounds_step_presets"         # พรีเซ็ต "เพิ่มครั้งละ" ไล่ตามลำดับ deck ในชุด เช่น [[1,1,1],[2,1,1]]
+DEFAULT_STEP_PRESETS = [[1, 1, 1], [2, 1, 1]]
 
 
 # ---------------------------------------------------------------- storage
@@ -256,6 +258,65 @@ def round_of(g):
 
 def summary(g):
     return " · ".join(f'{_short(d["did"])} {_limit(d["did"])}' for d in g["decks"] if _deck_name(d["did"]))
+
+
+# ---------------------------------------------------------------- พรีเซ็ต "เพิ่มครั้งละ"
+
+def step_presets():
+    v = _cfg().get(STEP_PRESETS)
+    if not isinstance(v, list):
+        return [list(p) for p in DEFAULT_STEP_PRESETS]
+    out = []
+    for p in v:
+        try:
+            p = [max(0, int(x)) for x in p]
+        except (TypeError, ValueError):
+            continue
+        if p and p not in out:
+            out.append(p)
+    return out
+
+
+def save_step_presets(ps):
+    c = _cfg()
+    c[STEP_PRESETS] = ps
+    mw.addonManager.writeConfig(ADDON, c)
+
+
+def preset_text(p):
+    return "·".join(str(x) for x in p)
+
+
+def group_steps(g):
+    return [int(d.get("step", 0)) for d in g["decks"]]
+
+
+def _fit(p, n):
+    """พรีเซ็ตยาว/สั้นไม่เท่าจำนวน deck → ตัดหรือเติมด้วยตัวสุดท้าย"""
+    return [p[i] if i < len(p) else p[-1] for i in range(n)]
+
+
+def preset_index(g):
+    """พรีเซ็ตที่ชุดนี้ใช้อยู่ (-1 = ไม่ตรงพรีเซ็ตไหน)"""
+    cur = group_steps(g)
+    for i, p in enumerate(step_presets()):
+        if _fit(p, len(cur)) == cur:
+            return i
+    return -1
+
+
+def apply_step_preset(g, p):
+    """ตั้ง "เพิ่มครั้งละ" ของทุก deck ในชุดตามพรีเซ็ต (ไม่แตะเพดานที่ตั้งไปแล้ว)"""
+    gs = _cfg().get(KEY, [])
+    for x in gs:
+        if x.get("name") == g["name"]:
+            vals = _fit(p, len(x["decks"]))
+            for d, v in zip(x["decks"], vals):
+                d["step"] = int(v)
+            g["decks"] = x["decks"]
+            break
+    save_groups(gs)
+    _after_change()
 
 
 # ---------------------------------------------------------------- actions

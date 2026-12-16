@@ -47,7 +47,7 @@ KEYS = {"inline": "mqa_inline", "inline_stealth": "mqa_inline_stealth",
         "next_marker": "next_question_marker", "next_fade": "next_marker_fade",
         "next_scroll": "next_question_scroll", "due_dialog": "set_due_easy_dialog",
         "decks_hover_hide": "decks_hover_hide", "decks_keep_unhidden": "decks_keep_unhidden_empty",
-        "plus_hint": "plus_hint",
+        "plus_hint": "plus_hint", "step_presets": "step_presets",
         "auto_ind_row": "auto_ind_row", "auto_ind_bar": "auto_ind_bar", "auto_ind_bubble": "auto_ind_bubble",
         "auto_ind_toolbar": "auto_ind_toolbar", "auto_ind_pill": "auto_ind_pill"}
 
@@ -71,7 +71,7 @@ DEFAULT_ON = {"inline", "inline_stealth", "inline_hidebtn", "inline_accordion",
               "deck_tree", "mac_menubar_fix", "mac_emoji_fix", "deck_scroll", "word_split",
               "decks_hide_empty", "decks_hover_hide", "auto_start", "auto_next", "wrong_move", "web_search",
               "decks_keep_round", "due_button", "auto_ignore_move", "find_replace", "next_marker",
-              "next_fade", "next_scroll", "due_dialog", "decks_keep_unhidden", "auto_ind_bar", "auto_ind_row", "plus_hint"}
+              "next_fade", "next_scroll", "due_dialog", "decks_keep_unhidden", "auto_ind_bar", "auto_ind_row", "plus_hint", "step_presets"}
 
 
 def on(feature):
@@ -979,6 +979,8 @@ OPTIONS = [
      "อยู่หน้า Decks แล้วไม่แตะอะไร: รอครู่หนึ่ง → นับถอยหลัง (เลือกแบบป้ายได้ข้างล่าง) แล้วเข้า deck ที่การ์ดเยอะสุด (เท่ากัน = อันบน) → เข้าท่อง "
      "· ขยับเมาส์/คลิก/เลื่อน/กดปุ่ม = เริ่มนับใหม่ · Esc = หยุดจนกว่าจะออกจากหน้านี้ "
      "· ไม่นับตอน sync หรือมีหน้าต่างอื่นอยู่ข้างหน้า", None),
+    ("step_presets", "ปุ่มลอย: พรีเซ็ตเพิ่มครั้งละ (1·1·1 / 2·1·1)",
+     "ชิปใต้ปุ่ม ➕ อีก 1 รอบ · คลิก = สลับ · T = วนสลับ · ＋ = เก็บค่าตอนนี้ · คลิกขวา = ลบ", None),
     ("plus_hint", "ชี้ปุ่ม ➕ อีก 1 รอบ (ล่างหน้า deck) = โชว์ปุ่มลัดจาง ๆ",
      "ขึ้นทางขวาของปุ่ม ไม่มีกรอบ · เปลี่ยนปุ่มได้ที่ ⌨ ตั้งคีย์ลัด (อีก 1 รอบ ทันที)", None),
     ("auto_ind_row", "ป้ายนับ: เส้นเขียววิ่งรอบแถว deck",
@@ -1172,7 +1174,7 @@ GROUPS = [
     ("📝 การ์ดข้อสอบ", ["inline", "inline_stealth", "inline_hidebtn", "inline_accordion", "click_choice",
                        "next_marker", "next_fade", "next_scroll", "wrong_move", "choice_noframe", "compact_answer", "split_tool", "word_split"]),
     ("✏️ ทบทวน / แก้ไข", ["keep_scroll", "edit_here", "deck_tree", "web_search", "due_button", "due_dialog", "find_replace"]),
-    ("🗂 หน้า Decks", ["decks_hide_empty", "decks_keep_unhidden", "decks_keep_round", "decks_hover_hide", "decks_rounds_only", "deck_scroll", "plus_hint",
+    ("🗂 หน้า Decks", ["decks_hide_empty", "decks_keep_unhidden", "decks_keep_round", "decks_hover_hide", "decks_rounds_only", "deck_scroll", "plus_hint", "step_presets",
                       "auto_start", "auto_ind_row", "auto_ind_bar", "auto_ind_bubble", "auto_ind_toolbar", "auto_ind_pill",
                       "auto_ignore_move", "auto_next"]),
     ("🖱 เมาส์ / แป้นพิมพ์", ["mouse_back", "mouse_mid_quote", "shift_quote", "hover_open"]),
