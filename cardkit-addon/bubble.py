@@ -288,6 +288,26 @@ def _chip(text, bg="#374151", hover="#4B5563", tip=None):
     return b
 
 
+class _HoverRow(QWidget):
+    """แถวพรีเซ็ต: เมาส์เข้า = ชัด · ออก = จาง"""
+
+    def __init__(self, menu):
+        super().__init__()
+        self.menu = menu
+        menu._preset_hover = False
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover)
+
+    def enterEvent(self, ev):
+        self.menu._preset_hover = True
+        self.menu._style_presets(True)
+        super().enterEvent(ev)
+
+    def leaveEvent(self, ev):
+        self.menu._preset_hover = False
+        self.menu._style_presets(False)
+        super().leaveEvent(ev)
+
+
 class Menu(QFrame):
     def __init__(self, bubble, pick=None):
         super().__init__(mw, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint)
@@ -361,11 +381,14 @@ class Menu(QFrame):
         try:
             from .mqa import on as _on
             if _on("step_presets"):
-                prow = QHBoxLayout()
+                box = _HoverRow(self)                  # จางมาก · ชี้เมาส์ที่แถวนี้แล้วชัด
+                prow = QHBoxLayout(box)
+                prow.setContentsMargins(0, 0, 0, 0)
                 prow.setSpacing(4)
                 self._preset_row = prow
+                self._preset_lit = False
                 self._build_presets()
-                lay.addLayout(prow)
+                lay.addWidget(box)
         except Exception as e:
             print("[cardkit presets]", e)
 
@@ -570,15 +593,32 @@ class Menu(QFrame):
             b = QPushButton(R.preset_text(p))
             b.setCursor(Qt.CursorShape.PointingHandCursor)
             b.setFlat(True)
-            b.setStyleSheet(self._PCHIP % (("rgba(134,239,172,0.6)", "#86EFAC") if i == cur
-                                           else ("#4B5563", "#9CA3AF")))
+            b._ck_active = (i == cur)
+            row.addWidget(b)
+            self._preset_chips.append(b)
             b.clicked.connect(lambda _=False, p=p: self._use_preset(p))
             b.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
             b.customContextMenuRequested.connect(lambda _pos, b=b, p=p: self._preset_menu(b, p))
-            row.addWidget(b)
-            self._preset_chips.append(b)
         row.addStretch(1)
+        self._style_presets()
         self.adjustSize()
+
+    def _style_presets(self, lit=None):
+        """ปกติจางมากแทบมองไม่เห็น · ชี้เมาส์ที่แถว (หรือเพิ่งกด T) = ชัด"""
+        if lit is not None:
+            self._preset_lit = lit
+        lit = self._preset_lit
+        for b in self._preset_chips:
+            if lit:
+                c = ("#86EFAC", "#BBF7D0") if b._ck_active else ("#9CA3AF", "#D1D5DB")
+            else:
+                c = ("rgba(134,239,172,0.22)", "#86EFAC") if b._ck_active else ("rgba(156,163,175,0.12)", "#9CA3AF")
+            b.setStyleSheet(self._PCHIP % c)
+
+    def _flash_presets(self):
+        """กด T แล้วให้เห็นชัดแป๊บนึงว่าเปลี่ยนเป็นอะไร"""
+        self._style_presets(True)
+        QTimer.singleShot(1500, lambda: self._style_presets(False) if not self._preset_hover else None)
 
     def _preset_menu(self, btn, p):
         """คลิกขวาที่ตัวเลข: ลบ / เก็บค่าตอนนี้เป็นพรีเซ็ตใหม่"""
@@ -599,6 +639,7 @@ class Menu(QFrame):
             return
         i = R.preset_index(self.g)
         self._use_preset(ps[(i + 1) % len(ps)])
+        self._flash_presets()
 
     def _add_preset(self):
         cur = R.group_steps(self.g)
