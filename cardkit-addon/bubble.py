@@ -553,40 +553,41 @@ class Menu(QFrame):
             QTimer.singleShot(0, lambda: R.study_set(g))
 
     # ---- พรีเซ็ต "เพิ่มครั้งละ"
-    _PCHIP = ("QPushButton{color:%s;background:%s;border:none;border-radius:9px;padding:2px 9px;font-size:11px;}"
-              "QPushButton:hover{background:%s;}")
+    # ตัวเลขเปล่า ไม่มีกรอบ สีเทาจาง · ตัวที่ใช้อยู่ = เขียวจาง
+    _PCHIP = ("QPushButton{color:%s;background:transparent;border:none;padding:0 4px;font-size:11px;}"
+              "QPushButton:hover{color:%s;}")
 
     def _build_presets(self):
         row = self._preset_row
         while row.count():
             it = row.takeAt(0)
             if it.widget():
+                it.widget().hide()
                 it.widget().deleteLater()
         self._preset_chips = []
         cur = R.preset_index(self.g)
         for i, p in enumerate(R.step_presets()):
             b = QPushButton(R.preset_text(p))
             b.setCursor(Qt.CursorShape.PointingHandCursor)
-            b.setStyleSheet(self._PCHIP % (("#86EFAC", "#14532D", "#166534") if i == cur
-                                           else ("#9CA3AF", "#2A2F38", "#374151")))
-            b.setToolTip("เพิ่มครั้งละ (ไล่ตาม deck ในชุด) · คลิกขวา = ลบพรีเซ็ตนี้")
+            b.setFlat(True)
+            b.setStyleSheet(self._PCHIP % (("rgba(134,239,172,0.6)", "#86EFAC") if i == cur
+                                           else ("#4B5563", "#9CA3AF")))
             b.clicked.connect(lambda _=False, p=p: self._use_preset(p))
             b.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-            b.customContextMenuRequested.connect(lambda _pos, p=p: self._del_preset(p))
+            b.customContextMenuRequested.connect(lambda _pos, b=b, p=p: self._preset_menu(b, p))
             row.addWidget(b)
             self._preset_chips.append(b)
-        if cur < 0:
-            add = QPushButton("＋ " + R.preset_text(R.group_steps(self.g)))
-            add.setToolTip("เก็บค่าเพิ่มครั้งละตอนนี้เป็นพรีเซ็ต")
-        else:
-            add = QPushButton("＋")
-            add.setToolTip("เพิ่มพรีเซ็ต: ตั้งค่าเพิ่มครั้งละในหน้าตั้งค่าชุดท่อง แล้วกด ＋ เพื่อเก็บไว้")
-        add.setCursor(Qt.CursorShape.PointingHandCursor)
-        add.setStyleSheet(self._PCHIP % ("#9CA3AF", "#2A2F38", "#374151"))
-        add.clicked.connect(self._add_preset)
-        row.addWidget(add)
         row.addStretch(1)
         self.adjustSize()
+
+    def _preset_menu(self, btn, p):
+        """คลิกขวาที่ตัวเลข: ลบ / เก็บค่าตอนนี้เป็นพรีเซ็ตใหม่"""
+        m = QMenu(self)
+        cur = R.group_steps(self.g)
+        if R.preset_index(self.g) < 0 and cur and any(cur):
+            m.addAction(f"เก็บค่าตอนนี้ {R.preset_text(cur)} เป็นพรีเซ็ต", self._add_preset)
+        m.addAction(f"ลบ {R.preset_text(p)}", lambda: self._del_preset(p))
+        m.exec(btn.mapToGlobal(btn.rect().bottomLeft()))
 
     def _use_preset(self, p):
         R.apply_step_preset(self.g, p)
