@@ -1007,6 +1007,32 @@ class RoundsService : AccessibilityService() {
             addView(r)
         }, LinearLayout.LayoutParams(rowW, LinearLayout.LayoutParams.WRAP_CONTENT))
 
+        // พรีเซ็ตเพิ่มครั้งละ: ตัวเลขจาง ๆ ไม่มีกรอบ · ตัวที่ใช้อยู่ = เขียวจาง · แตะ = สลับ
+        if (prefs.featStepPresets) {
+            val presets = prefs.stepPresets
+            if (presets.isNotEmpty() && prefs.deckSlots(g).isNotEmpty()) {
+                val cur = prefs.presetIndex(g)
+                val pr = row().apply { setPadding(px(2), px(6), 0, 0) }
+                for ((i, p) in presets.withIndex()) {
+                    val on = i == cur
+                    pr.addView(TextView(this).apply {
+                        text = p.joinToString("·")
+                        textSize = 12f
+                        setTextColor(Color.parseColor(if (on) "#86EFAC" else "#9CA3AF"))
+                        alpha = if (on) 0.7f else 0.35f
+                        setPadding(px(6), px(4), px(10), px(4))
+                        contentDescription = "เพิ่มครั้งละ " + p.joinToString(" ")
+                        setOnClickListener {
+                            prefs.applyStepPreset(g, p)
+                            showMenu(g)                     // วาดเมนูใหม่ให้เห็นตัวที่ใช้อยู่
+                        }
+                    })
+                }
+                box.addView(pr, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT))
+            }
+        }
+
         // ชุดอื่น: ชิปชื่อเล็ก ๆ แถวเดียว (เลื่อนซ้ายขวาได้) · แตะ = สลับไปชุดนั้น
         if (multi) {
             box.addView(android.view.View(this).apply { setBackgroundColor(Color.parseColor("#33FFFFFF")) },

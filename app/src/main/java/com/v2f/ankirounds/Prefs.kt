@@ -235,6 +235,35 @@ class Prefs(ctx: Context) {
         get() = p.getBoolean("feat_eye_row", true)
         set(v) = p.edit().putBoolean("feat_eye_row", v).apply()
 
+    /** พรีเซ็ตเพิ่มครั้งละ (1·1·1 / 2·1·1) ใต้ปุ่ม ➕ อีก 1 รอบ · แตะ = สลับ */
+    var featStepPresets: Boolean
+        get() = p.getBoolean("feat_step_presets", true)
+        set(v) = p.edit().putBoolean("feat_step_presets", v).apply()
+
+    /** รายการพรีเซ็ต เช่น [[1,1,1],[2,1,1]] เก็บเป็น "1,1,1;2,1,1" */
+    var stepPresets: List<List<Int>>
+        get() = (p.getString("step_presets", "1,1,1;2,1,1") ?: "")
+            .split(";").mapNotNull { s ->
+                s.split(",").mapNotNull { it.trim().toIntOrNull()?.coerceAtLeast(0) }.takeIf { it.isNotEmpty() }
+            }.distinct()
+        set(v) = p.edit().putString("step_presets", v.joinToString(";") { it.joinToString(",") }).apply()
+
+    private fun fit(pr: List<Int>, n: Int) = List(n) { i -> if (i < pr.size) pr[i] else pr.last() }
+
+    /** พรีเซ็ตที่ชุดนี้ใช้อยู่ (-1 = ไม่ตรง) · ไล่ตาม deck ที่ตั้งชื่อไว้ในชุด */
+    fun presetIndex(g: Int): Int {
+        val cur = deckSlots(g).map { it.second.step }
+        if (cur.isEmpty()) return -1
+        return stepPresets.indexOfFirst { fit(it, cur.size) == cur }
+    }
+
+    /** ตั้งเพิ่มครั้งละของทุก deck ในชุดตามพรีเซ็ต (ไม่แตะค่าใน AnkiDroid) */
+    fun applyStepPreset(g: Int, pr: List<Int>) {
+        val slots = deckSlots(g)
+        val vals = fit(pr, slots.size)
+        for ((k, slot) in slots.withIndex()) setDeck(g, slot.first, slot.second.copy(step = vals[k]))
+    }
+
     /** ปุ่ม ↶ ย้อน 1 รอบ */
     var featUndo: Boolean
         get() = p.getBoolean("feat_undo", true)
