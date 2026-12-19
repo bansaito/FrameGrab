@@ -24,8 +24,8 @@ from .mqa import ADDON, cfg, on
 CFG = "context_actions"
 DEFAULTS = [
     {"label": "🔍 ค้นหาในเว็บ", "url": "https://www.google.com/search",
-     "prompt": "", "copy": False},
-    {"label": "🎨 สร้างภาพ", "url": "https://gemini.google.com/app",
+     "prefix": "", "prompt": "", "copy": False},
+    {"label": "🎨 สร้างภาพ", "url": "https://gemini.google.com/app", "prefix": "สร้างภาพ",
      "prompt": "สร้างภาพประกอบเรื่องข้างบนนี้ ให้จำง่าย เข้าใจทันทีที่เห็น", "copy": True},
 ]
 MODES = (("", "ไม่เปลี่ยน"), ("auto", "อัตโนมัติ"), ("general", "เร็ว / ทั่วไป"), ("deep", "ให้เหตุผล / เจาะลึก"),
@@ -34,6 +34,7 @@ THINKS = (("", "ไม่เปลี่ยน"), ("low", "ต่ำ"), ("mid", 
 _COPY_ROW = {"label": "📋 คัดลอก", "url": "",
              "prompt": "สร้างภาพประกอบเรื่องข้างบนนี้ ให้จำง่าย เข้าใจทันทีที่เห็น", "copy": True}
 _COPY_ADDED = "context_actions_copy_added"
+DEFAULT_PREFIX = "สร้างภาพ"                 # คำนำหน้าข้อความ (ค่าเริ่มต้น · ลบทิ้งได้)
 _OLD_GEMINI_PROMPT = "สร้างภาพประกอบที่ช่วยให้จำเรื่องนี้ได้ง่าย เข้าใจทันทีที่เห็น: {text}"
 
 
@@ -64,6 +65,8 @@ def actions():
             pr = pr[len("{text}"):].lstrip("\n :")
         a["prompt"] = pr
         a["url"] = clean_url(a.get("url") or "")
+        if "prefix" not in a:        # ยังไม่เคยมีช่องคำนำหน้า → บรรทัดสร้างภาพได้ "สร้างภาพ" (ลบเองได้)
+            a["prefix"] = DEFAULT_PREFIX if "สร้างภาพ" in (a.get("label") or "") else ""
     return v
 
 
@@ -119,7 +122,10 @@ def _short(text):
 
 
 def build_prompt(a, text):
-    """ข้อความที่คลุมดำ + prompt ต่อท้าย (ถ้า prompt มี {text} = วางตรงนั้นแทน)"""
+    """คำนำหน้า + ข้อความที่คลุมดำ + prompt ต่อท้าย (ถ้า prompt มี {text} = วางตรงนั้นแทน)"""
+    pre = (a.get("prefix") or "").strip()
+    if pre:
+        text = f"{pre} {text}"
     pr = (a.get("prompt") or "").strip()
     if "{text}" in pr:
         return pr.replace("{text}", text)
@@ -230,7 +236,7 @@ class _TablePaste(QObject):
             ev.accept()
             return True
         r, c = self.dlg.t.currentRow(), self.dlg.t.currentColumn()
-        if r < 0 or c < 0 or c > 2:
+        if r < 0 or c < 0 or c > 3:
             return True
         if k == "C":
             it = self.dlg.t.item(r, c)
@@ -239,7 +245,7 @@ class _TablePaste(QObject):
         txt = _clip_text()
         if not txt:
             return True
-        if c == 2:
+        if c == 3:
             self.dlg.pe.setFocus()
             self.dlg.pe.moveCursor(self.dlg.pe.textCursor().MoveOperation.End)
             self.dlg.pe.insertPlainText(txt)
@@ -289,29 +295,29 @@ class _PasteEdit(QPlainTextEdit):
             self.setFocus()
 
 class ActionsDialog(QDialog):
-    COLS = ("ชื่อในเมนู", "ลิงก์", "prompt (ต่อท้ายข้อความที่คลุมดำ)", "คัดลอก", "โหมด Gemini", "การคิด")
+    COLS = ("ชื่อในเมนู", "ลิงก์", "คำนำหน้า", "prompt (ต่อท้ายข้อความที่คลุมดำ)", "คัดลอก", "โหมด Gemini", "การคิด")
 
     def __init__(self, parent=None):
         super().__init__(parent or mw)
         self.setWindowTitle("CardKit · เมนูคลิกขวา")
         self.resize(1100, 560)
         lay = QVBoxLayout(self)
-        tip = QLabel("prompt จะต่อท้ายข้อความที่คลุมดำให้เอง (ว่าง = ใช้แค่ข้อความที่คลุมดำ) · "
+        tip = QLabel("ส่งไป = คำนำหน้า + ข้อความที่คลุมดำ + prompt · คำนำหน้า/prompt ว่างได้ · "
                      "ลิงก์ Google / Gemini (หน้าไหนก็ได้) วางธรรมดา ระบบส่งข้อความให้เอง · "
                      "ติ๊ก \"คัดลอก\" = คัดลอก prompt ไว้ให้วางเอง · ลิงก์ว่าง = คัดลอกอย่างเดียว ไม่เปิดเว็บ · "
                      "คลิกบรรทัดแล้วแก้ prompt ในกล่องด้านล่างได้หลายบรรทัด")
         tip.setWordWrap(True)
         tip.setStyleSheet("color: gray;")
         lay.addWidget(tip)
-        self.t = QTableWidget(0, 6)
+        self.t = QTableWidget(0, 7)
         self.t.setHorizontalHeaderLabels(self.COLS)
         h = self.t.horizontalHeader()
         h.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         h.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        h.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
-        h.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
-        h.setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
-        h.setSectionResizeMode(5, QHeaderView.ResizeMode.ResizeToContents)
+        h.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        h.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+        for col in (4, 5, 6):
+            h.setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
         lay.addWidget(self.t, 3)
         # กล่องแก้ prompt ของบรรทัดที่เลือก (หลายบรรทัดได้)
         head = QHBoxLayout()
@@ -369,13 +375,13 @@ class ActionsDialog(QDialog):
     def _row(self, a, at=None):
         r = self.t.rowCount() if at is None else at
         self.t.insertRow(r)
-        for c, k in enumerate(("label", "url", "prompt")):
+        for c, k in enumerate(("label", "url", "prefix", "prompt")):
             self.t.setItem(r, c, QTableWidgetItem(a.get(k, "")))
         box = QCheckBox()
         box.setChecked(bool(a.get("copy")))
         box.toggled.connect(lambda _=False: self._autosave())
-        self.t.setCellWidget(r, 3, box)
-        for col, key, opts in ((4, "mode", MODES), (5, "think", THINKS)):
+        self.t.setCellWidget(r, 4, box)
+        for col, key, opts in ((5, "mode", MODES), (6, "think", THINKS)):
             cb = QComboBox()
             for val, lab in opts:
                 cb.addItem(lab, val)
@@ -388,13 +394,13 @@ class ActionsDialog(QDialog):
 
     def _cell_clicked(self, r, c):
         from aqt.qt import QCursor, QLineEdit, QTimer
-        if c == 2:
+        if c == 3:
             self.pe.setFocus()
             cur = self.pe.textCursor()
             cur.movePosition(cur.MoveOperation.End)
             self.pe.setTextCursor(cur)
             return
-        if c not in (0, 1):
+        if c not in (0, 1, 2):
             return
         it = self.t.item(r, c)
         if it is None:
@@ -411,7 +417,7 @@ class ActionsDialog(QDialog):
 
     def _load_pe(self, r):
         self._loading = True
-        it = self.t.item(r, 2) if r >= 0 else None
+        it = self.t.item(r, 3) if r >= 0 else None
         self.pe.setEnabled(it is not None)
         self.pe.setPlainText(it.text() if it else "")
         name = self.t.item(r, 0).text() if r >= 0 and self.t.item(r, 0) else ""
@@ -424,10 +430,10 @@ class ActionsDialog(QDialog):
         r = self.t.currentRow()
         if r < 0:
             return
-        it = self.t.item(r, 2)
+        it = self.t.item(r, 3)
         if it is None:
             it = QTableWidgetItem("")
-            self.t.setItem(r, 2, it)
+            self.t.setItem(r, 3, it)
         self._loading = True
         it.setText(self.pe.toPlainText())
         self._loading = False
@@ -435,19 +441,20 @@ class ActionsDialog(QDialog):
     def _item_changed(self, it):
         self._autosave()
         # แก้ในตารางตรง ๆ → อัปเดตกล่องใหญ่ด้วย
-        if not self._loading and it.column() in (0, 2) and it.row() == self.t.currentRow():
+        if not self._loading and it.column() in (0, 3) and it.row() == self.t.currentRow():
             self._load_pe(it.row())
 
     def _get(self, r):
         return {"label": (self.t.item(r, 0).text() if self.t.item(r, 0) else ""),
                 "url": (self.t.item(r, 1).text() if self.t.item(r, 1) else ""),
-                "prompt": (self.t.item(r, 2).text() if self.t.item(r, 2) else ""),
-                "copy": self.t.cellWidget(r, 3).isChecked(),
-                "mode": self.t.cellWidget(r, 4).currentData() or "",
-                "think": self.t.cellWidget(r, 5).currentData() or ""}
+                "prefix": (self.t.item(r, 2).text() if self.t.item(r, 2) else ""),
+                "prompt": (self.t.item(r, 3).text() if self.t.item(r, 3) else ""),
+                "copy": self.t.cellWidget(r, 4).isChecked(),
+                "mode": self.t.cellWidget(r, 5).currentData() or "",
+                "think": self.t.cellWidget(r, 6).currentData() or ""}
 
     def _add_row(self):
-        self._row({"label": "✨ ใหม่", "url": "", "prompt": ""})
+        self._row({"label": "✨ ใหม่", "url": "", "prefix": DEFAULT_PREFIX, "prompt": ""})
         self.t.setCurrentCell(self.t.rowCount() - 1, 0)
 
     def _open_ext(self):
