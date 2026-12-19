@@ -28,6 +28,9 @@ TICK_MS = 200
 
 # ---------------------------------------------------------------- เลือก deck
 
+_LEARN = {}                                # did → จำนวนการ์ดกำลังเรียน (เลขสีแดง)
+
+
 def _tree_info():
     """{did: (ลำดับในต้นไม้, จำนวนการ์ดที่ท่องได้ตอนนี้, did แม่)}"""
     out = {}
@@ -35,6 +38,7 @@ def _tree_info():
     def walk(node, parent):
         for ch in node.children:
             out[ch.deck_id] = (len(out), ch.new_count + ch.learn_count + ch.review_count, parent)
+            _LEARN[ch.deck_id] = ch.learn_count
             walk(ch, ch.deck_id)
     walk(mw.col.sched.deck_due_tree(), None)
     return out
@@ -67,7 +71,8 @@ def _shown_on_page(info):
 
 
 def _candidates(groups=None, visible_only=True):
-    """[(did, จำนวน, ลำดับ)] เรียง: การ์ดเยอะสุด → อยู่บนสุด"""
+    """[(did, จำนวน, ลำดับ)] เรียง: มีการ์ดกำลังเรียน (เลขแดง) ก่อน → การ์ดเยอะสุด → อยู่บนสุด
+    deck แม่ที่มี deck ลูกมีการ์ดโชว์อยู่ → ข้ามแม่ ไปที่ลูกเลย (เลขของแม่ก็มาจากลูก)"""
     info = _tree_info()
     dids = list(info) if groups is None else [d["did"] for g in groups for d in g["decks"]]
     shown = _shown_on_page(info) if visible_only else None
@@ -79,7 +84,15 @@ def _candidates(groups=None, visible_only=True):
         order, n, _p = info[did]
         if n > 0 and (shown is None or did in shown):
             out.append((did, n, order))
-    out.sort(key=lambda x: (-x[1], x[2]))
+    ids = {d for d, _n, _o in out}
+    ancestors = set()
+    for d in ids:
+        p = info[d][2]
+        while p is not None:
+            ancestors.add(p)
+            p = info[p][2] if p in info else None
+    out = [x for x in out if x[0] not in ancestors] or out
+    out.sort(key=lambda x: (0 if _LEARN.get(x[0], 0) > 0 else 1, -x[1], x[2]))
     return out
 
 
