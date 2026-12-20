@@ -180,7 +180,6 @@ class MainActivity : Activity() {
                 requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 9)
             }
         }
-            prefs.featTrash = on
         featSwitch("ปุ่มชิดขอบจอ ซ่อนครึ่งหนึ่งเมื่อไม่ได้ใช้", prefs.featEdge) { prefs.featEdge = it }
         featSwitch("ซ่อนปุ่มตอนเลื่อนรายการใน AnkiDroid", prefs.featScrollHide) { prefs.featScrollHide = it }
         button("📤 เรียกปุ่มลอยที่เก็บไว้กลับมา") {
