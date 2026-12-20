@@ -27,7 +27,8 @@ import android.widget.Toast
 class MainActivity : Activity() {
 
     private lateinit var prefs: Prefs
-    private lateinit var root: LinearLayout
+    private lateinit var root: LinearLayout          // ที่ใส่ของตอนนี้ (หมวดล่าสุด)
+    private lateinit var page: LinearLayout          // ทั้งหน้า
     private lateinit var status: TextView
     private lateinit var roundView: TextView
     private lateinit var bankView: TextView
@@ -52,13 +53,14 @@ class MainActivity : Activity() {
         if (prefs.featTrash && android.os.Build.VERSION.SDK_INT >= 33 && !Parking.canNotify(this)) {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 9)
         }
-        root = LinearLayout(this).apply {
+        page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(px(18), px(20), px(18), px(40))
         }
+        root = page
         setContentView(ScrollView(this).apply {
             setBackgroundColor(Color.parseColor("#121418"))
-            addView(root)
+            addView(page)
         })
         build()
     }
@@ -78,13 +80,19 @@ class MainActivity : Activity() {
     private fun build() {
         title("📚 AnkiRounds", 24f)
         note("กด ➕ แล้วแอปจะเปิด AnkiDroid เข้าตั้งค่า deck แก้ช่อง Maximum reviews/day (Preset) และกด Save ให้เอง")
+        val needPerm = RoundsService.instance == null || !AnkiApi.hasPermission(this)
 
-        section("1 · เปิดสิทธิ์")
+        section("🔑 สิทธิ์", "perm", needPerm)
         status = note("")
         button("เปิดสิทธิ์ช่วยเหลือพิเศษ") { openAccessibility() }
         note("ถ้าเปิดไม่ได้ (ขึ้นว่า \"การตั้งค่าที่จำกัด\"): ตั้งค่า → แอป → AnkiRounds → ⋮ มุมขวาบน → อนุญาตการตั้งค่าที่จำกัด แล้วลองใหม่")
 
-        section("2 · ชุดและ deck")
+        permView = note("")
+        button("อนุญาตให้อ่านข้อมูล AnkiDroid (จำนวนการ์ด / ตรวจผล / เลือก deck)") {
+            requestPermissions(arrayOf(AnkiApi.PERM), 8)
+        }
+
+        section("📚 ชุดและ deck", "decks", true)
         groupBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         root.addView(android.widget.HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
@@ -114,7 +122,8 @@ class MainActivity : Activity() {
         }
         renderGroupBar()
 
-        section("3 · รอบ")
+
+        section("➕ รอบ", "round", true)
         roundView = title("", 18f)
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         row.addView(btn("➕ อีก 1 รอบ", true) { withService { it.bump(group) } },
@@ -122,6 +131,8 @@ class MainActivity : Activity() {
         row.addView(btn("↺ เริ่มชุดใหม่", false) { confirmReset() },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         root.addView(row)
+
+        section("🫧 ปุ่มลอย", "bubble", false)
         note("ปุ่มลอย: แตะ = เปิดเมนู · ลาก = ย้ายที่\n📚 = ยังท่องรอบนี้ไม่ครบ · ➕ สีเขียว (เด้งเรียก) = ครบแล้ว กดเพิ่มรอบได้")
         val sw = Switch(this).apply {
             text = "แสดงปุ่มลอย ➕"
@@ -151,10 +162,6 @@ class MainActivity : Activity() {
                 RoundsService.instance?.refreshBubble()
             }
         })
-        permView = note("")
-        button("อนุญาตให้อ่านข้อมูล AnkiDroid (จำนวนการ์ด / ตรวจผล / เลือก deck)") {
-            requestPermissions(arrayOf(AnkiApi.PERM), 8)
-        }
         root.addView(Switch(this).apply {
             text = "ปุ่มลอยจางลงเองเมื่อไม่ได้ใช้"
             setTextColor(Color.WHITE)
@@ -164,21 +171,6 @@ class MainActivity : Activity() {
                 RoundsService.instance?.refreshBubble()
             }
         })
-        section("⚡ ความเร็ว")
-        note("เร็วขึ้น = รอหน้าจอสั้นลง ถ้าเครื่องหรือ AnkiDroid ช้าอาจกดพลาด แอปจะลองใหม่ด้วยความเร็วปกติให้เอง")
-        speedRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        root.addView(speedRow)
-        renderSpeed()
-
-        section("✨ ฟีเจอร์เสริม (ปิดได้ถ้าไม่ชอบ)")
-        featSwitch("ช่องค้นหาในหน้าเลือก deck", prefs.featSearch) { prefs.featSearch = it }
-        featSwitch("หัวเมนูบอกการ์ดที่เหลือ (เมื่อมีชุดเดียว)", prefs.featStatus) { prefs.featStatus = it }
-        featSwitch("หลายชุดในเมนู (ปิด = แสดงเฉพาะชุดแรก)", prefs.featGroups) { prefs.featGroups = it }
-        featSwitch("      ↳ บอกการ์ดที่เหลือของแต่ละชุด", prefs.featGroupRemaining) { prefs.featGroupRemaining = it }
-        featSwitch("ปุ่ม ↶ ย้อน 1 รอบ ในเมนู", prefs.featUndo) { prefs.featUndo = it }
-        featSwitch("พรีเซ็ตเพิ่มครั้งละ 1·1·1 / 2·1·1 ในเมนู (แตะ = สลับ)", prefs.featStepPresets) { prefs.featStepPresets = it }
-        featSwitch("⚡ โหมดเร็ว (รอจนเห็นของบนจอแล้วไปต่อทันที · ปิด = แบบเดิมถ้ากดพลาด)", prefs.featFast) { prefs.featFast = it }
-        featSwitch("🔍 ตรวจความเร็ว (ใส่สรุปเวลาแต่ละขั้น + ข้อมูลเครื่องใน log)", prefs.featDiag) { prefs.featDiag = it }
         featSwitch("วงแหวนความคืบหน้ารอบปุ่มลอย", prefs.featRing) { prefs.featRing = it }
         featSwitch("ปุ่มลอยชัดเฉพาะตอนเพิ่งเปิด AnkiDroid (ท่องจบแล้วไม่เด้งขึ้นมา)", prefs.featCalm) { prefs.featCalm = it }
         featSwitch("ปุ่ม 👁 ท้ายแถวปุ่ม (เลื่อนไปขวาสุด) · ปิด = อยู่บรรทัดชื่อชุด", prefs.featEyeRow) { prefs.featEyeRow = it }
@@ -188,6 +180,7 @@ class MainActivity : Activity() {
                 requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 9)
             }
         }
+            prefs.featTrash = on
         featSwitch("ปุ่มชิดขอบจอ ซ่อนครึ่งหนึ่งเมื่อไม่ได้ใช้", prefs.featEdge) { prefs.featEdge = it }
         featSwitch("ซ่อนปุ่มตอนเลื่อนรายการใน AnkiDroid", prefs.featScrollHide) { prefs.featScrollHide = it }
         button("📤 เรียกปุ่มลอยที่เก็บไว้กลับมา") {
@@ -195,7 +188,25 @@ class MainActivity : Activity() {
             Toast.makeText(this, "แสดงปุ่มลอยแล้ว (เห็นตอนเปิด AnkiDroid)", Toast.LENGTH_SHORT).show()
         }
 
-        section("🏦 โหมดธนาคาร")
+
+        section("🧩 เมนูของปุ่มลอย", "menu", false)
+        featSwitch("หัวเมนูบอกการ์ดที่เหลือ (เมื่อมีชุดเดียว)", prefs.featStatus) { prefs.featStatus = it }
+        featSwitch("หลายชุดในเมนู (ปิด = แสดงเฉพาะชุดแรก)", prefs.featGroups) { prefs.featGroups = it }
+        featSwitch("      ↳ บอกการ์ดที่เหลือของแต่ละชุด", prefs.featGroupRemaining) { prefs.featGroupRemaining = it }
+        featSwitch("ปุ่ม ↶ ย้อน 1 รอบ ในเมนู", prefs.featUndo) { prefs.featUndo = it }
+        featSwitch("พรีเซ็ตเพิ่มครั้งละ 1·1·1 / 2·1·1 ในเมนู (แตะ = สลับ)", prefs.featStepPresets) { prefs.featStepPresets = it }
+        featSwitch("ช่องค้นหาในหน้าเลือก deck", prefs.featSearch) { prefs.featSearch = it }
+
+        section("⚡ ความเร็ว", "speed", false)
+        note("เร็วขึ้น = รอหน้าจอสั้นลง ถ้าเครื่องหรือ AnkiDroid ช้าอาจกดพลาด แอปจะลองใหม่ด้วยความเร็วปกติให้เอง")
+        speedRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        root.addView(speedRow)
+        renderSpeed()
+
+        featSwitch("⚡ โหมดเร็ว (รอจนเห็นของบนจอแล้วไปต่อทันที · ปิด = แบบเดิมถ้ากดพลาด)", prefs.featFast) { prefs.featFast = it }
+        featSwitch("🔍 ตรวจความเร็ว (ใส่สรุปเวลาแต่ละขั้น + ข้อมูลเครื่องใน log)", prefs.featDiag) { prefs.featDiag = it }
+
+        section("🏦 โหมดธนาคาร", "bank", false)
         note("แอปธนาคารบางแอปไม่ยอมเปิดถ้าผู้ช่วยทำงานอยู่ กดปิดก่อนเข้าแอปธนาคาร แล้วกดเปิดกลับเมื่อเสร็จ (ปุ่มลอย ➕ จะหายไประหว่างนั้น)")
         bankView = note("")
         val bankRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -222,7 +233,8 @@ class MainActivity : Activity() {
         }
         button("🏦 เลือกแอปธนาคาร") { pickBankApps() }
 
-        section("➕ ปุ่มในแผงควบคุม")
+
+        section("🎛 ปุ่มในแผงควบคุม", "tiles", false)
         note("ดึงแถบแจ้งเตือนลงแล้วกดได้เลย ไม่ต้องเปิดแอป")
         val tileRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         tileRow.addView(btn("เพิ่ม ➕ อีก 1 รอบ", false) {
@@ -233,7 +245,8 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         root.addView(tileRow)
 
-        section("4 · ถ้ากดแล้วไม่สำเร็จ")
+
+        section("🛠 ถ้ากดแล้วไม่สำเร็จ", "fix", false)
         note("แอปหาเมนูและปุ่มจากข้อความบนจอ ถ้า AnkiDroid ใช้คำอื่น ใส่คำที่เห็นบนจอเพิ่มได้ (คั่นด้วย | )")
         menuField = labeled("เมนูหลังกดค้างที่ deck", prefs.menuLabels)
         fieldField = labeled("ข้อความหัวช่องตัวเลข", prefs.fieldLabels)
@@ -657,12 +670,36 @@ class MainActivity : Activity() {
         root.addView(this)
     }
 
-    private fun section(s: String) {
-        TextView(this).apply {
-            text = s; textSize = 15f; setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Color.parseColor("#93C5FD")); setPadding(0, px(22), 0, px(4))
-            root.addView(this)
+    /** หมวดพับได้: แตะหัวข้อ = เปิด/ปิด (จำไว้) · ของที่ตามมาจนถึงหมวดถัดไปอยู่ในหมวดนี้ */
+    private fun section(s: String, key: String = s, defaultOpen: Boolean = true) {
+        val ui = getSharedPreferences("ui", MODE_PRIVATE)
+        var open = ui.getBoolean("open_$key", defaultOpen)
+        if (key == "perm" && defaultOpen) open = true            // ยังไม่ได้ให้สิทธิ์ = เปิดไว้เสมอ
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(px(4), 0, 0, px(8))
+            visibility = if (open) android.view.View.VISIBLE else android.view.View.GONE
         }
+        val head = TextView(this).apply {
+            textSize = 16f; setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.parseColor("#E5E7EB"))
+            setPadding(px(14), px(14), px(14), px(14))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 12 * dp; setColor(Color.parseColor("#1E222A"))
+            }
+            fun paint() { text = (if (body.visibility == android.view.View.VISIBLE) "▾  " else "▸  ") + s }
+            paint()
+            setOnClickListener {
+                val show = body.visibility != android.view.View.VISIBLE
+                body.visibility = if (show) android.view.View.VISIBLE else android.view.View.GONE
+                ui.edit().putBoolean("open_$key", show).apply()
+                paint()
+            }
+        }
+        page.addView(head, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = px(12) })
+        page.addView(body)
+        root = body
     }
 
     private fun note(s: String): TextView = TextView(this).apply {
