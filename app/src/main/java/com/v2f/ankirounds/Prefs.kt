@@ -235,6 +235,11 @@ class Prefs(ctx: Context) {
         get() = p.getBoolean("feat_eye_row", true)
         set(v) = p.edit().putBoolean("feat_eye_row", v).apply()
 
+    /** 🔍 ตรวจความเร็ว: ใส่ข้อมูลเครื่อง + สรุปเวลาแต่ละขั้นลงใน log (กด 📤 ส่ง log เพื่อดู) */
+    var featDiag: Boolean
+        get() = p.getBoolean("feat_diag", true)
+        set(v) = p.edit().putBoolean("feat_diag", v).apply()
+
     /** พรีเซ็ตเพิ่มครั้งละ (1·1·1 / 2·1·1) ใต้ปุ่ม ➕ อีก 1 รอบ · แตะ = สลับ */
     var featStepPresets: Boolean
         get() = p.getBoolean("feat_step_presets", true)

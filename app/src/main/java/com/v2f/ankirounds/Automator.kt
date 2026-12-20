@@ -28,10 +28,15 @@ class Automator(private val svc: AccessibilityService, private val prefs: Prefs)
     class StepFailed(msg: String) : Exception(msg)
 
     private val log = StringBuilder()
+    val diag = Diag()
+    private var lastLogAt = 0L
 
     fun log(s: String) {
-        val t = SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(Date())
-        log.append(t).append("  ").append(s).append('\n')
+        val now = System.currentTimeMillis()
+        val t = SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(Date(now))
+        val d = if (lastLogAt == 0L) "" else String.format(" +%5d", now - lastLogAt)
+        lastLogAt = now
+        log.append(t).append(d).append("  ").append(s).append('\n')
     }
 
     fun logText(): String = log.toString()
@@ -41,13 +46,19 @@ class Automator(private val svc: AccessibilityService, private val prefs: Prefs)
      * @param shortcutDeck deck ที่กำลังเปิดหน้า Congratulations อยู่ (ถ้ามี) — ใช้ไอคอน ⚙ มุมขวาบนเป็นทางลัด
      */
     fun apply(targets: List<Pair<String, Int>>, shortcutDeck: String? = null) {
+        if (prefs.featDiag) try { log.append(Diag.device(svc, prefs)) } catch (_: Exception) {}
         log("เริ่ม: " + targets.joinToString { "${it.first}=${it.second}" })
-        for ((name, value) in targets) {
-            if (shortcutDeck != null && name == shortcutDeck && tryShortcut(name, value)) continue
-            setDeckLimit(name, value)
+        try {
+            for ((name, value) in targets) {
+                if (shortcutDeck != null && name == shortcutDeck && tryShortcut(name, value)) continue
+                setDeckLimit(name, value)
+            }
+            openDeckList()
+            diag.stage("กลับหน้ารายการ deck (จบ)")
+            log("เสร็จ ✓")
+        } finally {
+            if (prefs.featDiag) log.append(diag.summary())
         }
-        openDeckList()
-        log("เสร็จ ✓")
     }
 
     private val congratsWords = listOf("congratulations", "ยินดีด้วย", "custom study", "เรียนแบบกำหนดเอง")
@@ -79,18 +90,24 @@ class Automator(private val svc: AccessibilityService, private val prefs: Prefs)
 
     private fun setDeckLimit(deckName: String, value: Int) {
         log("— deck \"$deckName\" → $value")
+        diag.stage("ก่อนเริ่ม deck $deckName")
         openDeckList()
+        diag.stage("[$deckName] เปิดหน้ารายการ deck")
 
         val deck = findDeckInList(deckName)
             ?: fail("ไม่เจอ deck \"$deckName\" ในรายการ (ถ้าเป็น deck ย่อย ให้กางกลุ่มใน AnkiDroid ก่อน)")
+        diag.stage("[$deckName] หาชื่อ deck ในรายการ")
         longPress(deck)
         log("กดค้างที่ deck แล้ว")
+        diag.stage("[$deckName] กดค้างที่ deck")
 
         val menuLabels = split(prefs.menuLabels)
         val menu = waitFor(4000, menuLabels) { n -> exactAny(n, menuLabels) }
             ?: fail("ไม่เจอเมนู ${menuLabels.joinToString(" / ")} หลังกดค้าง")
         log("เจอเมนู \"${label(menu)}\"")
+        diag.stage("[$deckName] รอเมนู Deck options ขึ้น")
         click(menu)
+        diag.stage("[$deckName] กดเมนู Deck options")
         editOpenOptions(value)
     }
 
@@ -119,6 +136,7 @@ class Automator(private val svc: AccessibilityService, private val prefs: Prefs)
         }
         if (fieldLabel == null) fail("ไม่เจอข้อความ ${fieldLabels.joinToString(" / ")} ในหน้าตั้งค่า")
         log("เจอ \"${label(fieldLabel)}\"")
+        diag.stage("รอหน้าตั้งค่า (เว็บ) โหลด + หาช่อง")
         if (input == null) fail("ไม่เจอช่องตัวเลขถัดจาก \"${label(fieldLabel)}\"")
         if (save == null) fail("ไม่เจอปุ่ม ${saveLabels.joinToString(" / ")}")
         sleep(150)
@@ -137,9 +155,11 @@ class Automator(private val svc: AccessibilityService, private val prefs: Prefs)
             after = if (again.refresh()) label(again) else "?"
         }
         log("ช่องตัวเลข: \"$before\" → \"$after\"")
+        diag.stage("ใส่ตัวเลข")
 
         click(save)
         log("กด \"${label(save)}\" แล้ว")
+        diag.stage("กด Save")
 
         // รอให้กลับออกจากหน้าตั้งค่า: ถ้าข้อความเดิมหายไปจากระบบ = ออกแล้ว (เช็กเร็ว)
         val end = System.currentTimeMillis() + 6000
@@ -151,6 +171,7 @@ class Automator(private val svc: AccessibilityService, private val prefs: Prefs)
             sleep(250)
         }
         if (!left) fail("กด Save แล้วยังอยู่หน้าตั้งค่า (อาจบันทึกไม่สำเร็จ)")
+        diag.stage("รอออกจากหน้าตั้งค่า")
     }
 
     private fun openDeckList() {
@@ -192,9 +213,12 @@ class Automator(private val svc: AccessibilityService, private val prefs: Prefs)
 
     /** ทุกชิ้นบนจอของ AnkiDroid เรียงตามลำดับ (อ่านครั้งเดียว) */
     private fun snapshot(visibleOnly: Boolean = false): List<AccessibilityNodeInfo> {
-        val all = ArrayList<AccessibilityNodeInfo>()
-        for (root in roots()) collect(root, all, visibleOnly)
-        return all
+        val rs = roots()
+        return diag.walk {
+            val all = ArrayList<AccessibilityNodeInfo>()
+            for (root in rs) collect(root, all, visibleOnly)
+            all to all.size
+        }
     }
 
     /** ช่องกรอก (editable) ตัวแรกที่อยู่ถัดจากข้อความ label ตามลำดับบนจอ */
@@ -213,7 +237,10 @@ class Automator(private val svc: AccessibilityService, private val prefs: Prefs)
     /** ให้ระบบ Android ค้นข้อความให้ (เร็วกว่าไล่อ่านทีละชิ้นมาก) — บางหน้าไม่รองรับ จะได้ null */
     private fun byText(texts: List<String>, pred: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
         for (root in roots()) for (t in texts) {
-            val hits = try { root.findAccessibilityNodeInfosByText(t) } catch (_: Exception) { null } ?: continue
+            val s0 = System.currentTimeMillis()
+            val hits = try { root.findAccessibilityNodeInfosByText(t) } catch (_: Exception) { null }
+            diag.tFind += System.currentTimeMillis() - s0; diag.nFind++
+            if (hits == null) continue
             hits.firstOrNull { it.isVisibleToUser && pred(it) }?.let { return it }
         }
         return null
@@ -222,26 +249,26 @@ class Automator(private val svc: AccessibilityService, private val prefs: Prefs)
     // ------------------------------------------------------------------ actions
 
     private fun setText(n: AccessibilityNodeInfo, text: String): Boolean {
-        n.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
-        n.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        act(n, AccessibilityNodeInfo.ACTION_FOCUS)
+        act(n, AccessibilityNodeInfo.ACTION_CLICK)
         sleep(200)
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
         }
-        val ok = n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+        val ok = act(n, AccessibilityNodeInfo.ACTION_SET_TEXT, args)
         log("ใส่ \"$text\" (${if (ok) "สำเร็จ" else "ไม่ตอบสนอง"})")
         sleep(200)
         if (Build.VERSION.SDK_INT >= 30) {
-            n.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+            act(n, AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
         }
-        n.performAction(AccessibilityNodeInfo.ACTION_CLEAR_FOCUS)
+        act(n, AccessibilityNodeInfo.ACTION_CLEAR_FOCUS)
         return ok
     }
 
     private fun click(n: AccessibilityNodeInfo) {
         var c: AccessibilityNodeInfo? = n
         while (c != null && !c.isClickable) c = c.parent
-        if (c != null && c.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+        if (c != null && act(c, AccessibilityNodeInfo.ACTION_CLICK)) {
             sleep(500); return
         }
         tap(n, 60)
@@ -251,7 +278,7 @@ class Automator(private val svc: AccessibilityService, private val prefs: Prefs)
     private fun longPress(n: AccessibilityNodeInfo) {
         var c: AccessibilityNodeInfo? = n
         while (c != null && !c.isLongClickable) c = c.parent
-        if (c != null && c.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)) {
+        if (c != null && act(c, AccessibilityNodeInfo.ACTION_LONG_CLICK)) {
             sleep(700); return
         }
         tap(n, 900)
@@ -268,7 +295,9 @@ class Automator(private val svc: AccessibilityService, private val prefs: Prefs)
             override fun onCompleted(gestureDescription: GestureDescription?) { latch.countDown() }
             override fun onCancelled(gestureDescription: GestureDescription?) { latch.countDown() }
         }, null)
+        val s0 = System.currentTimeMillis()
         latch.await(durationMs + 2000, TimeUnit.MILLISECONDS)
+        diag.tGesture += System.currentTimeMillis() - s0; diag.nGesture++
     }
 
     private fun scroll(forward: Boolean): Boolean {
@@ -288,6 +317,11 @@ class Automator(private val svc: AccessibilityService, private val prefs: Prefs)
     }
 
     private fun allRoots(): List<AccessibilityNodeInfo> {
+        val s0 = System.currentTimeMillis()
+        try { return allRoots0() } finally { diag.tRoots += System.currentTimeMillis() - s0; diag.nRoots++ }
+    }
+
+    private fun allRoots0(): List<AccessibilityNodeInfo> {
         val out = ArrayList<AccessibilityNodeInfo>()
         try {
             for (w in svc.windows) w.root?.let { out.add(it) }
@@ -308,8 +342,7 @@ class Automator(private val svc: AccessibilityService, private val prefs: Prefs)
 
     private fun findNode(pred: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
         for (root in roots()) {
-            val all = ArrayList<AccessibilityNodeInfo>()
-            collect(root, all)
+            val all = diag.walk { ArrayList<AccessibilityNodeInfo>().also { collect(root, it) }.let { it to it.size } }
             all.firstOrNull { n -> n.isVisibleToUser && pred(n) }?.let { return it }
         }
         return null
@@ -392,7 +425,18 @@ class Automator(private val svc: AccessibilityService, private val prefs: Prefs)
     /** ความเร็ว: ช่วงรอแบบตายตัวคูณด้วยค่านี้ (การรอหน้าโหลดยังรอจนเจอเหมือนเดิม) */
     var speed: Float = prefs.speedFactor
 
-    private fun sleep(ms: Long) = Thread.sleep((ms * speed).toLong().coerceAtLeast(60))
+    private fun sleep(ms: Long) {
+        val d = (ms * speed).toLong().coerceAtLeast(60)
+        Thread.sleep(d)
+        diag.tSleep += d; diag.nSleep++
+    }
+
+    /** performAction + จับเวลา */
+    private fun act(n: AccessibilityNodeInfo, action: Int, args: Bundle? = null): Boolean {
+        val s0 = System.currentTimeMillis()
+        try { return if (args == null) n.performAction(action) else n.performAction(action, args) }
+        finally { diag.tAct += System.currentTimeMillis() - s0; diag.nAct++ }
+    }
 
     private fun fail(msg: String): Nothing {
         log("✗ $msg")
