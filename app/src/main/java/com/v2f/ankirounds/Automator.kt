@@ -91,7 +91,7 @@ class Automator(private val svc: AccessibilityService, private val prefs: Prefs)
     private fun setDeckLimit(deckName: String, value: Int) {
         log("— deck \"$deckName\" → $value")
         diag.stage("ก่อนเริ่ม deck $deckName")
-        openDeckList()
+        openDeckList(deckName)
         diag.stage("[$deckName] เปิดหน้ารายการ deck")
 
         val deck = findDeckInList(deckName)
@@ -121,8 +121,13 @@ class Automator(private val svc: AccessibilityService, private val prefs: Prefs)
         var fieldLabel: AccessibilityNodeInfo? = null
         var input: AccessibilityNodeInfo? = null
         var save: AccessibilityNodeInfo? = null
+        var probe = 0
         while (System.currentTimeMillis() - t0 < 15000) {
             val full = System.currentTimeMillis() - t0 > 6000
+            // โหมดเร็ว: ถามระบบก่อนว่ามีข้อความนี้หรือยัง (ถูกกว่าไล่อ่านทั้งหน้ามาก) · ยังไม่มี = รอต่อ
+            // (ทุกรอบที่ 3 อ่านทั้งหน้าอยู่ดี เผื่อหน้าเว็บนี้ระบบค้นข้อความให้ไม่ได้)
+            if (fastMode && !full && ++probe % 3 != 0 &&
+                byText(fieldLabels) { containsAny(it, fieldLabels) } == null) { sleep(60, fast = 60); continue }
             val page = snapshot(visibleOnly = !full)
             val i = page.indexOfFirst { it.isVisibleToUser && containsAny(it, fieldLabels) }
             if (i >= 0) {
@@ -132,26 +137,26 @@ class Automator(private val svc: AccessibilityService, private val prefs: Prefs)
                     ?: byText(saveLabels) { exactAny(it, saveLabels) }
                 if (input != null && save != null) break
             }
-            sleep(150)
+            sleep(150, fast = 60)
         }
         if (fieldLabel == null) fail("ไม่เจอข้อความ ${fieldLabels.joinToString(" / ")} ในหน้าตั้งค่า")
         log("เจอ \"${label(fieldLabel)}\"")
         diag.stage("รอหน้าตั้งค่า (เว็บ) โหลด + หาช่อง")
         if (input == null) fail("ไม่เจอช่องตัวเลขถัดจาก \"${label(fieldLabel)}\"")
         if (save == null) fail("ไม่เจอปุ่ม ${saveLabels.joinToString(" / ")}")
-        sleep(150)
+        sleep(150, fast = 0)
         val before = label(input)
         val want = value.toString()
 
         var ok = setText(input, want)
-        sleep(300)
+        sleep(300, fast = 80)
         // เช็กค่าจากช่องเดิมโดยตรง (เร็ว ไม่ต้องอ่านทั้งหน้าใหม่)
         var after = if (input.refresh()) label(input) else "?"
         if (!ok || (after != "?" && after.trim() != want)) {
             log("⚠ ค่าในช่องยังไม่ตรง (\"$after\") ลองพิมพ์ทับอีกครั้ง")
             val again = inputAfter(snapshot(), fieldLabels) ?: input
             ok = setText(again, want)
-            sleep(400)
+            sleep(400, fast = 150)
             after = if (again.refresh()) label(again) else "?"
         }
         log("ช่องตัวเลข: \"$before\" → \"$after\"")
@@ -168,13 +173,13 @@ class Automator(private val svc: AccessibilityService, private val prefs: Prefs)
         while (System.currentTimeMillis() < end) {
             if (!fieldLabel.refresh() || !fieldLabel.isVisibleToUser) { left = true; break }
             if (++k % 4 == 0 && findNode { n -> containsAny(n, fieldLabels) } == null) { left = true; break }
-            sleep(250)
+            sleep(250, fast = 80)
         }
         if (!left) fail("กด Save แล้วยังอยู่หน้าตั้งค่า (อาจบันทึกไม่สำเร็จ)")
         diag.stage("รอออกจากหน้าตั้งค่า")
     }
 
-    private fun openDeckList() {
+    private fun openDeckList(expect: String? = null) {
         val i = Intent().apply {
             component = ComponentName(Prefs.ANKI_PKG, "com.ichi2.anki.DeckPicker")
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or
@@ -190,6 +195,17 @@ class Automator(private val svc: AccessibilityService, private val prefs: Prefs)
         }
         waitFor(6000) { n -> n.packageName?.toString() == Prefs.ANKI_PKG }
             ?: fail("เปิด AnkiDroid ไม่ขึ้น")
+        if (fastMode) {
+            if (expect == null) return                 // จบงาน: ไม่ต้องรอหน้าโหลดเสร็จ
+            // รอจนเห็นชื่อ deck ที่จะกด (ระบบค้นให้ เร็ว) · ไม่เจอใน 2 วิ → ไปทางเดิม
+            val want = norm(expect.substringAfterLast("::"))
+            val end = System.currentTimeMillis() + 2000
+            while (System.currentTimeMillis() < end) {
+                if (byText(listOf(want)) { norm(label(it)) == want } != null) return
+                sleep(60, fast = 60)
+            }
+            return
+        }
         sleep(900)
     }
 
@@ -251,13 +267,13 @@ class Automator(private val svc: AccessibilityService, private val prefs: Prefs)
     private fun setText(n: AccessibilityNodeInfo, text: String): Boolean {
         act(n, AccessibilityNodeInfo.ACTION_FOCUS)
         act(n, AccessibilityNodeInfo.ACTION_CLICK)
-        sleep(200)
+        sleep(200, fast = 60)
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
         }
         val ok = act(n, AccessibilityNodeInfo.ACTION_SET_TEXT, args)
         log("ใส่ \"$text\" (${if (ok) "สำเร็จ" else "ไม่ตอบสนอง"})")
-        sleep(200)
+        sleep(200, fast = 60)
         if (Build.VERSION.SDK_INT >= 30) {
             act(n, AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
         }
@@ -269,20 +285,20 @@ class Automator(private val svc: AccessibilityService, private val prefs: Prefs)
         var c: AccessibilityNodeInfo? = n
         while (c != null && !c.isClickable) c = c.parent
         if (c != null && act(c, AccessibilityNodeInfo.ACTION_CLICK)) {
-            sleep(500); return
+            sleep(500, fast = 100); return
         }
         tap(n, 60)
-        sleep(500)
+        sleep(500, fast = 100)
     }
 
     private fun longPress(n: AccessibilityNodeInfo) {
         var c: AccessibilityNodeInfo? = n
         while (c != null && !c.isLongClickable) c = c.parent
         if (c != null && act(c, AccessibilityNodeInfo.ACTION_LONG_CLICK)) {
-            sleep(700); return
+            sleep(700, fast = 0); return
         }
         tap(n, 900)
-        sleep(700)
+        sleep(700, fast = 0)
     }
 
     private fun tap(n: AccessibilityNodeInfo, durationMs: Long) {
@@ -354,7 +370,7 @@ class Automator(private val svc: AccessibilityService, private val prefs: Prefs)
         while (System.currentTimeMillis() < end) {
             if (texts != null) byText(texts, pred)?.let { return it }
             findNode(pred)?.let { return it }
-            sleep(250)
+            sleep(250, fast = 60)
         }
         return null
     }
@@ -363,7 +379,7 @@ class Automator(private val svc: AccessibilityService, private val prefs: Prefs)
         val end = System.currentTimeMillis() + ms
         while (System.currentTimeMillis() < end) {
             if (findNode(pred) == null) return true
-            sleep(250)
+            sleep(250, fast = 60)
         }
         return false
     }
@@ -425,7 +441,14 @@ class Automator(private val svc: AccessibilityService, private val prefs: Prefs)
     /** ความเร็ว: ช่วงรอแบบตายตัวคูณด้วยค่านี้ (การรอหน้าโหลดยังรอจนเจอเหมือนเดิม) */
     var speed: Float = prefs.speedFactor
 
-    private fun sleep(ms: Long) {
+    /** โหมดเร็ว: รอสั้น ๆ ตามค่า fast (ไม่คูณความเร็ว) แล้วไปเช็กของจริงบนจอแทนการรอเผื่อ */
+    private val fastMode = prefs.featFast
+
+    private fun sleep(ms: Long, fast: Long = -1) {
+        if (fastMode && fast >= 0) {
+            if (fast == 0L) return
+            Thread.sleep(fast); diag.tSleep += fast; diag.nSleep++; return
+        }
         val d = (ms * speed).toLong().coerceAtLeast(60)
         Thread.sleep(d)
         diag.tSleep += d; diag.nSleep++

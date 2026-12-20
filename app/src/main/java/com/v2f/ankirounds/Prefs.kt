@@ -235,6 +235,11 @@ class Prefs(ctx: Context) {
         get() = p.getBoolean("feat_eye_row", true)
         set(v) = p.edit().putBoolean("feat_eye_row", v).apply()
 
+    /** ⚡ โหมดเร็ว: รอจนเห็นของบนจอแล้วไปต่อทันที (แทนการรอเผื่อตายตัว) · ปิด = แบบเดิม */
+    var featFast: Boolean
+        get() = p.getBoolean("feat_fast", true)
+        set(v) = p.edit().putBoolean("feat_fast", v).apply()
+
     /** 🔍 ตรวจความเร็ว: ใส่ข้อมูลเครื่อง + สรุปเวลาแต่ละขั้นลงใน log (กด 📤 ส่ง log เพื่อดู) */
     var featDiag: Boolean
         get() = p.getBoolean("feat_diag", true)

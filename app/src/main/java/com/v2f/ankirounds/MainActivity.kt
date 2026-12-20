@@ -177,6 +177,7 @@ class MainActivity : Activity() {
         featSwitch("      ↳ บอกการ์ดที่เหลือของแต่ละชุด", prefs.featGroupRemaining) { prefs.featGroupRemaining = it }
         featSwitch("ปุ่ม ↶ ย้อน 1 รอบ ในเมนู", prefs.featUndo) { prefs.featUndo = it }
         featSwitch("พรีเซ็ตเพิ่มครั้งละ 1·1·1 / 2·1·1 ในเมนู (แตะ = สลับ)", prefs.featStepPresets) { prefs.featStepPresets = it }
+        featSwitch("⚡ โหมดเร็ว (รอจนเห็นของบนจอแล้วไปต่อทันที · ปิด = แบบเดิมถ้ากดพลาด)", prefs.featFast) { prefs.featFast = it }
         featSwitch("🔍 ตรวจความเร็ว (ใส่สรุปเวลาแต่ละขั้น + ข้อมูลเครื่องใน log)", prefs.featDiag) { prefs.featDiag = it }
         featSwitch("วงแหวนความคืบหน้ารอบปุ่มลอย", prefs.featRing) { prefs.featRing = it }
         featSwitch("ปุ่มลอยชัดเฉพาะตอนเพิ่งเปิด AnkiDroid (ท่องจบแล้วไม่เด้งขึ้นมา)", prefs.featCalm) { prefs.featCalm = it }
