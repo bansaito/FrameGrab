@@ -274,6 +274,11 @@ class Prefs(ctx: Context) {
         for ((k, slot) in slots.withIndex()) setDeck(g, slot.first, slot.second.copy(step = vals[k]))
     }
 
+    /** ↺ เริ่มใหม่ = ค่าของพรีเซ็ตที่ใช้อยู่ (1·1·1 → 1·1·1) แทนช่อง "เริ่ม" */
+    var featResetPreset: Boolean
+        get() = p.getBoolean("feat_reset_preset", true)
+        set(v) = p.edit().putBoolean("feat_reset_preset", v).apply()
+
     /** ปุ่ม ↶ ย้อน 1 รอบ */
     var featUndo: Boolean
         get() = p.getBoolean("feat_undo", true)

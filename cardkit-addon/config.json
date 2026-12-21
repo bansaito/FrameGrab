@@ -40,6 +40,7 @@
     "auto_ind_row": true,
     "plus_hint": true,
     "step_presets": true,
+    "reset_by_preset": true,
     "rounds_step_presets": [[1, 1, 1], [2, 1, 1]],
     "auto_ind_bar": true,
     "auto_ind_bubble": false,

@@ -194,6 +194,7 @@ class MainActivity : Activity() {
         featSwitch("      ↳ บอกการ์ดที่เหลือของแต่ละชุด", prefs.featGroupRemaining) { prefs.featGroupRemaining = it }
         featSwitch("ปุ่ม ↶ ย้อน 1 รอบ ในเมนู", prefs.featUndo) { prefs.featUndo = it }
         featSwitch("พรีเซ็ตเพิ่มครั้งละ 1·1·1 / 2·1·1 ในเมนู (แตะ = สลับ)", prefs.featStepPresets) { prefs.featStepPresets = it }
+        featSwitch("      ↳ ↺ เริ่มใหม่ตามพรีเซ็ตที่ใช้อยู่ (1·1·1 → 1·1·1)", prefs.featResetPreset) { prefs.featResetPreset = it }
         featSwitch("ช่องค้นหาในหน้าเลือก deck", prefs.featSearch) { prefs.featSearch = it }
 
         section("⚡ ความเร็ว", "speed", false)

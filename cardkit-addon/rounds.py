@@ -252,7 +252,7 @@ def round_of(g):
     """รอบปัจจุบัน (1 = ค่าเริ่มต้น) คำนวณจาก deck แรกที่ยังมีอยู่"""
     for d in g["decks"]:
         if _deck_name(d["did"]) and d.get("step", 0) > 0:
-            return max(1, (_limit(d["did"]) - d["base"]) // d["step"] + 1)
+            return max(1, (_limit(d["did"]) - start_of(g, d)) // d["step"] + 1)
     return 1
 
 
@@ -303,6 +303,17 @@ def preset_index(g):
         if _fit(p, len(cur)) == cur:
             return i
     return -1
+
+
+def start_of(g, d):
+    """ค่าที่ ↺ เริ่มใหม่ กลับไป: ถ้าชุดนี้ใช้พรีเซ็ตอยู่ (เช่น 1·1·1) = ค่าพรีเซ็ตของ deck นั้น ไม่งั้น = ช่อง เริ่ม"""
+    try:
+        from .mqa import on
+        if on("reset_preset") and on("step_presets") and preset_index(g) >= 0:
+            return int(d.get("step", 0)) or int(d["base"])
+    except Exception:
+        pass
+    return int(d["base"])
 
 
 def apply_step_preset(g, p):
@@ -423,7 +434,7 @@ def reset(g):
         return
     for d in g["decks"]:
         if _deck_name(d["did"]):
-            _ensure_preset(d["did"], d["base"])
+            _ensure_preset(d["did"], start_of(g, d))
             _clear_today(d["did"])
     _after_change()
     tooltip(f"เริ่มชุดใหม่ \"{g['name']}\" · {summary(g)}")
@@ -446,11 +457,11 @@ def reset_all():
     before, changed = {}, []
     for g in groups():
         live = [d for d in g["decks"] if _deck_name(d["did"])]
-        if all(_limit(d["did"]) == int(d["base"]) for d in live):
+        if all(_limit(d["did"]) == start_of(g, d) for d in live):
             continue
         for d in live:
             before.setdefault(d["did"], _limit(d["did"]))
-            _ensure_preset(d["did"], d["base"])
+            _ensure_preset(d["did"], start_of(g, d))
             _clear_today(d["did"])
         changed.append(g["name"])
     if not changed:
@@ -479,7 +490,7 @@ def align_presets(*_args):
     for g in groups():
         for d in g["decks"]:
             if _deck_name(d["did"]):
-                _ensure_preset(d["did"], d["base"])
+                _ensure_preset(d["did"], start_of(g, d))
 
 
 def group_for_current():
@@ -978,7 +989,7 @@ class _GroupRow(QWidget):
         rst.setIconSize(QSize(14, 14))
         rst.setAutoRaise(True)
         rst.setCursor(Qt.CursorShape.PointingHandCursor)
-        base = "/".join(str(d["base"]) for d in g["decks"])
+        base = "/".join(str(start_of(g, d)) for d in g["decks"])
         rst.setToolTip(f"เริ่มชุดใหม่: กลับเป็นค่าเริ่มต้น {base}")
 
         def do_reset():
