@@ -14,7 +14,7 @@ import android.widget.TextView
 
 /**
  * หน้าต่างแบบเดียวกับ Xiaomi: "โหมดโฟกัสเปิดอยู่" + ปุ่ม "ใช้แอป 5 นาที" / "ตกลง"
- * เพิ่มแรงต้าน (เปิด/ปิดได้ในตั้งค่า):
+ * เพิ่มแรงต้าน (ตั้งแยกรายแอปในตั้งค่า ค่าเริ่มต้นปิด):
  *  - รอ 10 วินาทีก่อนกด "ใช้แอป 5 นาที" ได้
  *  - จำกัดครั้งต่อวัน (ค่าเริ่มต้น 7 ครั้งต่อแอป)
  *  - เลือกเหตุผลก่อนเปิด
@@ -33,13 +33,13 @@ object FocusDialog {
         val c = activity
         fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), c.resources.displayMetrics).toInt()
 
-        val limitOn = FocusPrefs.limitOn(c)
-        val limit = FocusPrefs.limitPerDay(c)
+        val limitOn = FocusPrefs.limitOn(c, pkg)
+        val limit = FocusPrefs.limitPerDay(c, pkg)
         val used = FocusPrefs.opensToday(c, pkg)
         val left = limit - used
         val outOfOpens = limitOn && left <= 0
-        val needReason = FocusPrefs.reasonOn(c) && !outOfOpens
-        var waitLeft = if (FocusPrefs.waitOn(c) && !outOfOpens) FocusPrefs.waitSeconds(c) else 0
+        val needReason = FocusPrefs.reasonOn(c, pkg) && !outOfOpens
+        var waitLeft = if (FocusPrefs.waitOn(c, pkg) && !outOfOpens) FocusPrefs.waitSeconds(c, pkg) else 0
         var reason: String? = null
 
         val message = when {

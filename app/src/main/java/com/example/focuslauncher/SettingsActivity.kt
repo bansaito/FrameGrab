@@ -45,7 +45,6 @@ class SettingsActivity : Activity() {
 
     private lateinit var root: LinearLayout
     private lateinit var a11yStatus: TextView
-    private lateinit var reasonStats: TextView
     private lateinit var usageRow: LinearLayout
     private lateinit var selectedCard: LinearLayout
     private lateinit var popularBox: LinearLayout
@@ -76,9 +75,6 @@ class SettingsActivity : Activity() {
             "✅ การตรวจจับแอปเปิดอยู่ (เตือนได้แม้เปิดจากการแจ้งเตือน และพากลับหน้าโฮมเมื่อครบ 5 นาที)"
         else
             "⚠️ ยังไม่ได้เปิดการตรวจจับแอป: ตอนนี้จะเตือนเฉพาะเมื่อแตะไอคอนโฟกัส และจะไม่พากลับหน้าโฮมเมื่อครบ 5 นาที"
-        val reasons = FocusPrefs.reasonsToday(this)
-        reasonStats.text = if (reasons.isEmpty()) "วันนี้ยังไม่ได้เปิดแอปที่เลือก"
-            else "เหตุผลวันนี้: " + reasons.entries.joinToString(" · ") { "${it.key} ${it.value}" }
         usage = loadUsageToday()
         usageRow.visibility = if (hasUsageAccess()) View.GONE else View.VISIBLE
         renderLists()
@@ -104,28 +100,6 @@ class SettingsActivity : Activity() {
             isChecked = FocusPrefs.dialogAtBottom(this@SettingsActivity)
             setOnCheckedChangeListener { _, on -> FocusPrefs.setDialogAtBottom(this@SettingsActivity, on) }
             setPadding(0, dp(4), 0, dp(8))
-        })
-
-        // ---------- แรงต้านก่อนเปิดแอป ----------
-        root.addView(TextView(this).apply {
-            text = "ก่อนเปิดแอปที่ทำให้เสียสมาธิ"; textSize = 14f; setPadding(0, dp(16), 0, dp(4))
-        })
-        root.addView(frictionRow("รอก่อนกด \"ใช้แอป 5 นาที\"", "วินาที", listOf(5, 10, 15, 20, 30),
-            FocusPrefs.waitOn(this), FocusPrefs.waitSeconds(this),
-            { FocusPrefs.setWaitOn(this, it) }, { FocusPrefs.setWaitSeconds(this, it) }))
-        root.addView(frictionRow("จำกัดครั้งต่อวัน (ต่อแอป)", "ครั้ง", listOf(3, 5, 7, 10, 15, 20),
-            FocusPrefs.limitOn(this), FocusPrefs.limitPerDay(this),
-            { FocusPrefs.setLimitOn(this, it) }, { FocusPrefs.setLimitPerDay(this, it) }))
-        root.addView(Switch(this).apply {
-            text = "เลือกเหตุผลก่อนเปิด"; textSize = 15f
-            isChecked = FocusPrefs.reasonOn(this@SettingsActivity)
-            setOnCheckedChangeListener { _, on -> FocusPrefs.setReasonOn(this@SettingsActivity, on) }
-            setPadding(0, dp(4), 0, dp(4))
-        })
-        reasonStats = TextView(this).apply { textSize = 12f; setPadding(0, 0, 0, dp(8)) }
-        root.addView(reasonStats)
-        root.addView(TextView(this).apply {
-            text = "นับครั้งใหม่ทุกวันตอน 08:30 น."; textSize = 12f; setPadding(0, 0, 0, dp(8))
         })
 
         root.addView(Switch(this).apply {
@@ -288,9 +262,17 @@ class SettingsActivity : Activity() {
             usage[app.pkg]?.takeIf { it >= 60_000 }?.let { ms ->
                 addView(TextView(this@SettingsActivity).apply { text = "วันนี้ " + formatDuration(ms); textSize = 12f })
             }
+            if (isSelected) FocusPrefs.frictionSummary(this@SettingsActivity, app.pkg).takeIf { it.isNotEmpty() }?.let { t ->
+                addView(TextView(this@SettingsActivity).apply { text = "⚙ $t"; textSize = 12f; setTextColor(0xFF3F51B5.toInt()) })
+            }
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
 
         if (isSelected) {
+            row.addView(Button(this).apply {
+                text = "⚙"; textSize = 16f; contentDescription = "เงื่อนไขของ ${app.label}"
+                minWidth = 0; minimumWidth = dp(44)
+                setOnClickListener { showAppFriction(app) }
+            })
             row.addView(Button(this).apply {
                 text = "วางวิดเจ็ต"; textSize = 12f
                 setOnClickListener {
@@ -399,5 +381,40 @@ class SettingsActivity : Activity() {
         row.addView(sw, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(spinner)
         return row
+    }
+
+    /** หน้าต่างตั้งเงื่อนไขเฉพาะแอปนี้ (รอก่อนกด / จำกัดครั้ง / เลือกเหตุผล) */
+    private fun showAppFriction(app: AppEntry) {
+        val pkg = app.pkg
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(4)) }
+        box.addView(TextView(this).apply {
+            text = "ปิดทั้งหมด = แบบปกติ (กด \"ใช้แอป 5 นาที\" ได้ทันที)"; textSize = 12f; setPadding(0, 0, 0, dp(8))
+        })
+        box.addView(frictionRow("รอก่อนกดใช้แอป", "วินาที", listOf(5, 10, 15, 20, 30),
+            FocusPrefs.waitOn(this, pkg), FocusPrefs.waitSeconds(this, pkg),
+            { FocusPrefs.setWaitOn(this, pkg, it) }, { FocusPrefs.setWaitSeconds(this, pkg, it) }))
+        box.addView(frictionRow("จำกัดครั้งต่อวัน", "ครั้ง", listOf(3, 5, 7, 10, 15, 20),
+            FocusPrefs.limitOn(this, pkg), FocusPrefs.limitPerDay(this, pkg),
+            { FocusPrefs.setLimitOn(this, pkg, it) }, { FocusPrefs.setLimitPerDay(this, pkg, it) }))
+        box.addView(Switch(this).apply {
+            text = "เลือกเหตุผลก่อนเปิด"; textSize = 15f
+            isChecked = FocusPrefs.reasonOn(this@SettingsActivity, pkg)
+            setOnCheckedChangeListener { _, on -> FocusPrefs.setReasonOn(this@SettingsActivity, pkg, on) }
+            setPadding(0, dp(8), 0, dp(8))
+        })
+        val opens = FocusPrefs.opensToday(this, pkg)
+        val reasons = FocusPrefs.reasonsToday(this, pkg)
+        box.addView(TextView(this).apply {
+            textSize = 12f; setPadding(0, dp(6), 0, 0)
+            text = "วันนี้กดใช้แล้ว $opens ครั้ง" +
+                (if (reasons.isNotEmpty()) "\nเหตุผล: " + reasons.entries.joinToString(" · ") { "${it.key} ${it.value}" } else "") +
+                "\nนับใหม่ทุกวันตอน 08:30 น."
+        })
+        android.app.AlertDialog.Builder(this)
+            .setTitle("เงื่อนไขของ ${app.label}")
+            .setView(android.widget.ScrollView(this).apply { addView(box) })
+            .setPositiveButton("เสร็จ") { _, _ -> renderLists() }
+            .setOnDismissListener { renderLists() }
+            .show()
     }
 }

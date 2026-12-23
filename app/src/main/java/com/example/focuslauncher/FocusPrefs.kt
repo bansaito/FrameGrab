@@ -14,23 +14,27 @@ object FocusPrefs {
     private fun sp(c: Context): SharedPreferences =
         c.applicationContext.getSharedPreferences("focus", Context.MODE_PRIVATE)
 
-    // ---------- แรงต้านก่อนเปิดแอป ----------
-    // รอก่อนกด "ใช้แอป 5 นาที"
-    fun waitOn(c: Context) = sp(c).getBoolean("wait_on", true)
-    fun setWaitOn(c: Context, v: Boolean) { sp(c).edit().putBoolean("wait_on", v).apply() }
-    fun waitSeconds(c: Context) = sp(c).getInt("wait_sec", 10)
-    fun setWaitSeconds(c: Context, v: Int) { sp(c).edit().putInt("wait_sec", v).apply() }
+    // ---------- แรงต้านก่อนเปิดแอป (ตั้งแยกรายแอป ค่าเริ่มต้นปิดทุกแอป) ----------
+    fun waitOn(c: Context, pkg: String) = sp(c).getBoolean("wait_on_$pkg", false)
+    fun setWaitOn(c: Context, pkg: String, v: Boolean) { sp(c).edit().putBoolean("wait_on_$pkg", v).apply() }
+    fun waitSeconds(c: Context, pkg: String) = sp(c).getInt("wait_sec_$pkg", 10)
+    fun setWaitSeconds(c: Context, pkg: String, v: Int) { sp(c).edit().putInt("wait_sec_$pkg", v).apply() }
 
-    // จำกัดครั้งต่อวัน (นับแยกแต่ละแอป)
-    fun limitOn(c: Context) = sp(c).getBoolean("limit_on", true)
-    fun setLimitOn(c: Context, v: Boolean) { sp(c).edit().putBoolean("limit_on", v).apply() }
-    fun limitPerDay(c: Context) = sp(c).getInt("limit_day", 7)
-    fun setLimitPerDay(c: Context, v: Int) { sp(c).edit().putInt("limit_day", v).apply() }
+    fun limitOn(c: Context, pkg: String) = sp(c).getBoolean("limit_on_$pkg", false)
+    fun setLimitOn(c: Context, pkg: String, v: Boolean) { sp(c).edit().putBoolean("limit_on_$pkg", v).apply() }
+    fun limitPerDay(c: Context, pkg: String) = sp(c).getInt("limit_day_$pkg", 7)
+    fun setLimitPerDay(c: Context, pkg: String, v: Int) { sp(c).edit().putInt("limit_day_$pkg", v).apply() }
 
-    // เลือกเหตุผลก่อนเปิด
-    fun reasonOn(c: Context) = sp(c).getBoolean("reason_on", true)
-    fun setReasonOn(c: Context, v: Boolean) { sp(c).edit().putBoolean("reason_on", v).apply() }
+    fun reasonOn(c: Context, pkg: String) = sp(c).getBoolean("reason_on_$pkg", false)
+    fun setReasonOn(c: Context, pkg: String, v: Boolean) { sp(c).edit().putBoolean("reason_on_$pkg", v).apply() }
     val REASONS = listOf("ตอบข้อความ", "หาข้อมูล", "พักสมอง", "เบื่อ")
+
+    /** สรุปเงื่อนไขของแอปนี้ เช่น "รอ 10 วิ · 7 ครั้ง/วัน · เหตุผล" (ว่าง = แบบปกติ) */
+    fun frictionSummary(c: Context, pkg: String): String = listOfNotNull(
+        if (waitOn(c, pkg)) "รอ ${waitSeconds(c, pkg)} วิ" else null,
+        if (limitOn(c, pkg)) "${limitPerDay(c, pkg)} ครั้ง/วัน" else null,
+        if (reasonOn(c, pkg)) "เลือกเหตุผล" else null,
+    ).joinToString(" · ")
 
     /** วันใหม่เริ่ม 08:30 (เปิดดึกๆ ยังนับเป็นวันเดิม) */
     fun dayKey(): String {
@@ -49,13 +53,13 @@ object FocusPrefs {
         val e = p.edit()
         p.all.keys.filter { (it.startsWith("opens_") || it.startsWith("reason_")) && !it.contains("_${day}_") }.forEach { e.remove(it) }
         e.putInt("opens_${day}_$pkg", p.getInt("opens_${day}_$pkg", 0) + 1)
-        if (reason != null) e.putInt("reason_${day}_$reason", p.getInt("reason_${day}_$reason", 0) + 1)
+        if (reason != null) e.putInt("reason_${day}_${pkg}_$reason", p.getInt("reason_${day}_${pkg}_$reason", 0) + 1)
         e.commit()
     }
 
-    fun reasonsToday(c: Context): Map<String, Int> {
+    fun reasonsToday(c: Context, pkg: String): Map<String, Int> {
         val day = dayKey()
-        return REASONS.associateWith { sp(c).getInt("reason_${day}_$it", 0) }.filterValues { it > 0 }
+        return REASONS.associateWith { sp(c).getInt("reason_${day}_${pkg}_$it", 0) }.filterValues { it > 0 }
     }
 
     fun dialogAtBottom(c: Context) = sp(c).getBoolean("dialog_bottom", false)
