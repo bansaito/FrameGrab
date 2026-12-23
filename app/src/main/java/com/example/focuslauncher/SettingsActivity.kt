@@ -45,6 +45,7 @@ class SettingsActivity : Activity() {
 
     private lateinit var root: LinearLayout
     private lateinit var a11yStatus: TextView
+    private lateinit var reasonStats: TextView
     private lateinit var usageRow: LinearLayout
     private lateinit var selectedCard: LinearLayout
     private lateinit var popularBox: LinearLayout
@@ -75,6 +76,9 @@ class SettingsActivity : Activity() {
             "✅ การตรวจจับแอปเปิดอยู่ (เตือนได้แม้เปิดจากการแจ้งเตือน และพากลับหน้าโฮมเมื่อครบ 5 นาที)"
         else
             "⚠️ ยังไม่ได้เปิดการตรวจจับแอป: ตอนนี้จะเตือนเฉพาะเมื่อแตะไอคอนโฟกัส และจะไม่พากลับหน้าโฮมเมื่อครบ 5 นาที"
+        val reasons = FocusPrefs.reasonsToday(this)
+        reasonStats.text = if (reasons.isEmpty()) "วันนี้ยังไม่ได้เปิดแอปที่เลือก"
+            else "เหตุผลวันนี้: " + reasons.entries.joinToString(" · ") { "${it.key} ${it.value}" }
         usage = loadUsageToday()
         usageRow.visibility = if (hasUsageAccess()) View.GONE else View.VISIBLE
         renderLists()
@@ -100,6 +104,28 @@ class SettingsActivity : Activity() {
             isChecked = FocusPrefs.dialogAtBottom(this@SettingsActivity)
             setOnCheckedChangeListener { _, on -> FocusPrefs.setDialogAtBottom(this@SettingsActivity, on) }
             setPadding(0, dp(4), 0, dp(8))
+        })
+
+        // ---------- แรงต้านก่อนเปิดแอป ----------
+        root.addView(TextView(this).apply {
+            text = "ก่อนเปิดแอปที่ทำให้เสียสมาธิ"; textSize = 14f; setPadding(0, dp(16), 0, dp(4))
+        })
+        root.addView(frictionRow("รอก่อนกด \"ใช้แอป 5 นาที\"", "วินาที", listOf(5, 10, 15, 20, 30),
+            FocusPrefs.waitOn(this), FocusPrefs.waitSeconds(this),
+            { FocusPrefs.setWaitOn(this, it) }, { FocusPrefs.setWaitSeconds(this, it) }))
+        root.addView(frictionRow("จำกัดครั้งต่อวัน (ต่อแอป)", "ครั้ง", listOf(3, 5, 7, 10, 15, 20),
+            FocusPrefs.limitOn(this), FocusPrefs.limitPerDay(this),
+            { FocusPrefs.setLimitOn(this, it) }, { FocusPrefs.setLimitPerDay(this, it) }))
+        root.addView(Switch(this).apply {
+            text = "เลือกเหตุผลก่อนเปิด"; textSize = 15f
+            isChecked = FocusPrefs.reasonOn(this@SettingsActivity)
+            setOnCheckedChangeListener { _, on -> FocusPrefs.setReasonOn(this@SettingsActivity, on) }
+            setPadding(0, dp(4), 0, dp(4))
+        })
+        reasonStats = TextView(this).apply { textSize = 12f; setPadding(0, 0, 0, dp(8)) }
+        root.addView(reasonStats)
+        root.addView(TextView(this).apply {
+            text = "นับครั้งใหม่ทุกวันตอน 08:30 น."; textSize = 12f; setPadding(0, 0, 0, dp(8))
         })
 
         root.addView(Switch(this).apply {
@@ -344,5 +370,34 @@ class SettingsActivity : Activity() {
         val enabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
         val me = ComponentName(this, FocusAccessibilityService::class.java).flattenToString()
         return enabled.split(':').any { it.equals(me, ignoreCase = true) }
+    }
+
+    /** แถว: สวิตช์ + ตัวเลือกจำนวน (เช่น รอ 10 วินาที / จำกัด 7 ครั้ง) */
+    private fun frictionRow(
+        title: String, unit: String, choices: List<Int>, on: Boolean, value: Int,
+        setOn: (Boolean) -> Unit, setValue: (Int) -> Unit,
+    ): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(4), 0, dp(4))
+        }
+        val all = (choices + value).distinct().sorted()
+        val spinner = android.widget.Spinner(this).apply {
+            adapter = android.widget.ArrayAdapter(this@SettingsActivity,
+                android.R.layout.simple_spinner_dropdown_item, all.map { "$it $unit" })
+            setSelection(all.indexOf(value))
+            isEnabled = on
+            onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(p: android.widget.AdapterView<*>?, v: android.view.View?, pos: Int, id: Long) = setValue(all[pos])
+                override fun onNothingSelected(p: android.widget.AdapterView<*>?) {}
+            }
+        }
+        val sw = Switch(this).apply {
+            text = title; textSize = 15f; isChecked = on
+            setOnCheckedChangeListener { _, v -> setOn(v); spinner.isEnabled = v }
+        }
+        row.addView(sw, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(spinner)
+        return row
     }
 }

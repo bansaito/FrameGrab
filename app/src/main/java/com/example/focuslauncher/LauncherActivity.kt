@@ -101,6 +101,7 @@ class LauncherActivity : Activity() {
         FocusDialog.show(
             this, app.label,
             timeUp = false,
+            pkg = app.pkg,
             onUseFiveMinutes = {
                 FocusPrefs.grantGrace(this, app.pkg)
                 launch(app.pkg)

@@ -27,6 +27,7 @@ class BlockActivity : Activity() {
         FocusDialog.show(
             this, label,
             timeUp = FocusPrefs.graceExpired(this, pkg),
+            pkg = pkg,
             onUseFiveMinutes = {
                 FocusPrefs.grantGrace(this, pkg)
                 finish() // กลับไปที่แอปเดิม

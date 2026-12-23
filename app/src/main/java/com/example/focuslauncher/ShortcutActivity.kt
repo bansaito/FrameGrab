@@ -19,7 +19,7 @@ class ShortcutActivity : Activity() {
         } catch (_: Exception) { pkg }
 
         FocusDialog.show(
-            this, label, timeUp = false,
+            this, label, timeUp = false, pkg = pkg,
             onUseFiveMinutes = {
                 FocusPrefs.grantGrace(this, pkg)
                 launch(pkg)

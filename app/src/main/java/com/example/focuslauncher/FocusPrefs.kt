@@ -14,6 +14,50 @@ object FocusPrefs {
     private fun sp(c: Context): SharedPreferences =
         c.applicationContext.getSharedPreferences("focus", Context.MODE_PRIVATE)
 
+    // ---------- แรงต้านก่อนเปิดแอป ----------
+    // รอก่อนกด "ใช้แอป 5 นาที"
+    fun waitOn(c: Context) = sp(c).getBoolean("wait_on", true)
+    fun setWaitOn(c: Context, v: Boolean) { sp(c).edit().putBoolean("wait_on", v).apply() }
+    fun waitSeconds(c: Context) = sp(c).getInt("wait_sec", 10)
+    fun setWaitSeconds(c: Context, v: Int) { sp(c).edit().putInt("wait_sec", v).apply() }
+
+    // จำกัดครั้งต่อวัน (นับแยกแต่ละแอป)
+    fun limitOn(c: Context) = sp(c).getBoolean("limit_on", true)
+    fun setLimitOn(c: Context, v: Boolean) { sp(c).edit().putBoolean("limit_on", v).apply() }
+    fun limitPerDay(c: Context) = sp(c).getInt("limit_day", 7)
+    fun setLimitPerDay(c: Context, v: Int) { sp(c).edit().putInt("limit_day", v).apply() }
+
+    // เลือกเหตุผลก่อนเปิด
+    fun reasonOn(c: Context) = sp(c).getBoolean("reason_on", true)
+    fun setReasonOn(c: Context, v: Boolean) { sp(c).edit().putBoolean("reason_on", v).apply() }
+    val REASONS = listOf("ตอบข้อความ", "หาข้อมูล", "พักสมอง", "เบื่อ")
+
+    /** วันใหม่เริ่ม 08:30 (เปิดดึกๆ ยังนับเป็นวันเดิม) */
+    fun dayKey(): String {
+        val cal = java.util.Calendar.getInstance()
+        cal.add(java.util.Calendar.MINUTE, -(8 * 60 + 30))
+        return String.format(java.util.Locale.US, "%04d%02d%02d",
+            cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH) + 1, cal.get(java.util.Calendar.DAY_OF_MONTH))
+    }
+
+    fun opensToday(c: Context, pkg: String) = sp(c).getInt("opens_${dayKey()}_$pkg", 0)
+
+    /** บันทึกการกด "ใช้แอป 5 นาที" + เหตุผล แล้วล้างข้อมูลของวันก่อนๆ */
+    fun recordOpen(c: Context, pkg: String, reason: String?) {
+        val day = dayKey()
+        val p = sp(c)
+        val e = p.edit()
+        p.all.keys.filter { (it.startsWith("opens_") || it.startsWith("reason_")) && !it.contains("_${day}_") }.forEach { e.remove(it) }
+        e.putInt("opens_${day}_$pkg", p.getInt("opens_${day}_$pkg", 0) + 1)
+        if (reason != null) e.putInt("reason_${day}_$reason", p.getInt("reason_${day}_$reason", 0) + 1)
+        e.commit()
+    }
+
+    fun reasonsToday(c: Context): Map<String, Int> {
+        val day = dayKey()
+        return REASONS.associateWith { sp(c).getInt("reason_${day}_$it", 0) }.filterValues { it > 0 }
+    }
+
     fun dialogAtBottom(c: Context) = sp(c).getBoolean("dialog_bottom", false)
     fun setDialogAtBottom(c: Context, v: Boolean) { sp(c).edit().putBoolean("dialog_bottom", v).apply() }
 
