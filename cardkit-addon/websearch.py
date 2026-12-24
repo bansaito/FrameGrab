@@ -347,6 +347,14 @@ class ActionsDialog(QDialog):
         self.t.installEventFilter(self._tp)
         for a in actions():
             self._row(a)
+        # ลากเลขบรรทัด (ซ้ายสุด) ขึ้น/ลง = ย้ายบรรทัด
+        if on("row_drag"):
+            vh = self.t.verticalHeader()
+            vh.setSectionsMovable(True)
+            vh.setToolTip("ลากเลขบรรทัดขึ้น/ลง เพื่อย้ายบรรทัด")
+            from aqt.qt import Qt
+            vh.setCursor(Qt.CursorShape.OpenHandCursor)
+            vh.sectionMoved.connect(self._header_moved)
         if self.t.rowCount():
             self.t.setCurrentCell(0, 2)
         row = QHBoxLayout()
@@ -495,6 +503,20 @@ class ActionsDialog(QDialog):
         self.t.removeRow(r)
         self._row(a, n)
         self.t.setCurrentCell(n, 0)
+        self._autosave()
+
+    def _header_moved(self, _logical, old, new):
+        """ลากเลขบรรทัดเสร็จ: คืนหัวแถวกลับที่เดิม แล้วย้ายข้อมูลจริง (ลำดับ = ลำดับในเมนู)"""
+        vh = self.t.verticalHeader()
+        vh.blockSignals(True)
+        vh.moveSection(new, old)
+        vh.blockSignals(False)
+        if old == new:
+            return
+        a = self._get(old)
+        self.t.removeRow(old)
+        self._row(a, new)
+        self.t.setCurrentCell(new, 0)
         self._autosave()
 
     def _reset(self):
