@@ -4,11 +4,13 @@
   var KEY = 'ck_gemini_prompt';
   try {
     var u = new URL(location.href);
-    var p = u.searchParams.get('prompt') || u.searchParams.get('ckprompt');
+    var hp = new URLSearchParams((u.hash || '').replace(/^#/, ''));
+    var p = u.searchParams.get('prompt') || u.searchParams.get('ckprompt') || hp.get('ckprompt');
     if (p) {
       sessionStorage.setItem(KEY, p);
       ['prompt', 'ckprompt', 'ckmode', 'ckthink'].forEach(function (k) { u.searchParams.delete(k); });
-      history.replaceState(history.state, '', u.pathname + (u.search || '') + u.hash);
+      var h = hp.has('ckprompt') ? '' : u.hash;    // prompt ยาวมาหลัง # (ลิงก์ยาวเกิน Google ตอบ 400)
+      history.replaceState(history.state, '', u.pathname + (u.search || '') + h);
     }
   } catch (e) {}
   var text = sessionStorage.getItem(KEY);
