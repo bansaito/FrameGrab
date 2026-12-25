@@ -347,6 +347,17 @@ class ActionsDialog(QDialog):
         self.t.installEventFilter(self._tp)
         for a in actions():
             self._row(a)
+        # คลิกขวาที่แถว / เลขบรรทัด = เมนูลบ
+        if on("row_menu"):
+            from aqt.qt import Qt
+            self._trash = []                     # แถวที่ลบไป (ไว้เอาคืน)
+            for w in (self.t, self.t.verticalHeader()):
+                w.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+            self.t.customContextMenuRequested.connect(
+                lambda p: self._row_menu(self.t.rowAt(p.y()), self.t.viewport().mapToGlobal(p)))
+            self.t.verticalHeader().customContextMenuRequested.connect(
+                lambda p: self._row_menu(self.t.verticalHeader().logicalIndexAt(p),
+                                         self.t.verticalHeader().mapToGlobal(p)))
         # ลากเลขบรรทัด (ซ้ายสุด) ขึ้น/ลง = ย้ายบรรทัด
         if on("row_drag"):
             vh = self.t.verticalHeader()
@@ -504,6 +515,32 @@ class ActionsDialog(QDialog):
         self._row(a, n)
         self.t.setCurrentCell(n, 0)
         self._autosave()
+
+    def _row_menu(self, r, gpos):
+        from aqt.qt import QMenu
+        m = QMenu(self)
+        if r >= 0:
+            self.t.setCurrentCell(r, 0)
+            name = self.t.item(r, 0).text() if self.t.item(r, 0) else ""
+            m.addAction(f"🗑 ลบ \"{name}\"", lambda: self._del_at(r))
+        if self._trash:
+            last = self._trash[-1][1].get("label", "")
+            m.addAction(f"↶ เอา \"{last}\" คืน", self._undo_del)
+        if not m.isEmpty():
+            m.exec(gpos)
+
+    def _del_at(self, r):
+        if 0 <= r < self.t.rowCount():
+            self._trash.append((r, self._get(r)))
+            self.t.removeRow(r)
+            self._autosave()
+
+    def _undo_del(self):
+        if self._trash:
+            r, a = self._trash.pop()
+            r = min(r, self.t.rowCount())
+            self._row(a, r)
+            self.t.setCurrentCell(r, 0)
 
     def _header_moved(self, _logical, old, new):
         """ลากเลขบรรทัดเสร็จ: คืนหัวแถวกลับที่เดิม แล้วย้ายข้อมูลจริง (ลำดับ = ลำดับในเมนู)"""
