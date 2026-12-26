@@ -42,6 +42,7 @@
     "step_presets": true,
     "right_click_row_drag": true,
     "add_alt_enter": true,
+    "csv_import_last_deck": true,
     "move_gap_8_lines": true,
     "set_due_thai_digits": true,
     "exam_clean": true,

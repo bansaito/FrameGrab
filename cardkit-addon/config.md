@@ -86,6 +86,8 @@
 
 **move_gap_8_lines** – ย้ายข้อแล้ว ข้อที่เหลือเว้น 8 บรรทัดระหว่างกัน (true/false)
 
+**csv_import_last_deck** – Import CSV: เริ่มที่ deck ที่ import ล่าสุด (true/false)
+
 **add_alt_enter** – หน้า Add: Alt+Enter = Add (Mac: ⌥/control+Enter ด้วย) (true/false)
 
 **right_click_row_drag** – เมนูคลิกขวา: ลากเลขบรรทัดเพื่อย้าย (true/false)

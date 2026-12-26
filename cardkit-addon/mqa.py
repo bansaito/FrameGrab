@@ -41,7 +41,7 @@ KEYS = {"inline": "mqa_inline", "inline_stealth": "mqa_inline_stealth",
         "word_split": "word_card_split",
         "decks_hide_empty": "decks_hide_empty", "decks_rounds_only": "decks_rounds_only",
         "auto_start": "auto_start_countdown", "auto_next": "auto_next_deck",
-        "auto_every": "auto_start_every_time", "web_search": "right_click_web_search", "move_gap": "move_gap_8_lines", "add_alt_enter": "add_alt_enter", "row_drag": "right_click_row_drag", "exam_clean": "exam_clean", "row_menu": "right_click_row_menu", "row_bksp": "right_click_row_backspace", "shared_prompt": "right_click_shared_prompt",
+        "auto_every": "auto_start_every_time", "web_search": "right_click_web_search", "move_gap": "move_gap_8_lines", "add_alt_enter": "add_alt_enter", "csv_last_deck": "csv_import_last_deck", "row_drag": "right_click_row_drag", "exam_clean": "exam_clean", "row_menu": "right_click_row_menu", "row_bksp": "right_click_row_backspace", "shared_prompt": "right_click_shared_prompt",
         "decks_keep_round": "decks_keep_round_set", "due_button": "toolbar_due_button",
         "auto_ignore_move": "auto_start_ignore_mouse_move", "find_replace": "review_find_replace",
         "next_marker": "next_question_marker", "next_fade": "next_marker_fade",
@@ -69,7 +69,7 @@ DEFAULT_ON = {"inline", "inline_stealth", "inline_hidebtn", "inline_accordion",
               "click_choice", "choice_noframe", "hover_open", "keep_scroll", "edit_here",
               "mouse_back", "mouse_mid_quote", "shift_quote",
               "deck_tree", "mac_menubar_fix", "mac_emoji_fix", "deck_scroll", "word_split",
-              "decks_hide_empty", "decks_hover_hide", "auto_start", "auto_next", "wrong_move", "move_gap", "web_search", "add_alt_enter", "exam_clean", "row_drag", "row_menu", "row_bksp", "shared_prompt",
+              "decks_hide_empty", "decks_hover_hide", "auto_start", "auto_next", "wrong_move", "move_gap", "web_search", "add_alt_enter", "csv_last_deck", "exam_clean", "row_drag", "row_menu", "row_bksp", "shared_prompt",
               "decks_keep_round", "due_button", "auto_ignore_move", "find_replace", "next_marker",
               "next_fade", "next_scroll", "due_dialog", "due_thai_digits", "decks_keep_unhidden", "auto_ind_bar", "auto_ind_row", "plus_hint", "step_presets", "reset_preset"}
 
@@ -1044,6 +1044,8 @@ OPTIONS = [
     ("decks_hover_hide", "หน้า Decks: ปุ่ม − / + ตอนชี้เมาส์",
      "ชี้ที่ deck มีปุ่ม − จาง ๆ หน้าชื่อ กดแล้วซ่อนแถวนั้นและแถวถัดไปทั้งหมด (อยู่เหนือกลุ่มที่ต้องท่อง = ซ่อนขึ้นบน) "
      "· แถวติดกับที่ซ่อนมีปุ่ม + เปิดคืน", None),
+    ("csv_last_deck", "Import CSV: เริ่มที่ deck ที่ import ล่าสุด",
+     "ช่อง Deck ในหน้า Import จำ deck ครั้งก่อน · ไฟล์ที่มี #deck: ใช้ตามไฟล์", None),
     ("add_alt_enter", "หน้า Add: Alt+Enter = Add",
      "เหมือน Ctrl+Enter · Mac: ⌥ Enter และ control+Enter ก็ได้ (กันกดสลับคีย์)", None),
     ("exam_clean", "การ์ดข้อสอบไม่รก (เหลือแค่ ข้อ N + เฉลย)",
@@ -1239,7 +1241,7 @@ GROUPS = [
     ("🗂 หน้า Decks", ["decks_hide_empty", "decks_keep_unhidden", "decks_keep_round", "decks_hover_hide", "decks_rounds_only", "deck_scroll", "plus_hint", "step_presets", "reset_preset",
                       "auto_start", "auto_ind_row", "auto_ind_bar", "auto_ind_bubble", "auto_ind_toolbar", "auto_ind_pill",
                       "auto_ignore_move", "auto_next"]),
-    ("🖱 เมาส์ / แป้นพิมพ์", ["mouse_back", "mouse_mid_quote", "shift_quote", "hover_open", "add_alt_enter"]),
+    ("🖱 เมาส์ / แป้นพิมพ์", ["mouse_back", "mouse_mid_quote", "shift_quote", "hover_open", "add_alt_enter", "csv_last_deck"]),
     ("🍎 Mac", ["mac_menubar_fix", "mac_emoji_fix"]),
 ]
 
