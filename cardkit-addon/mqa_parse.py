@@ -21,7 +21,7 @@ DEFAULT_ANSWER_RE = (
     r"|(?:ข้อ(?:หลัก|ย่อย|เสริม)?(?:ที่)?\s*)?" + _NUM + r"\s*[.):：]?\s*(?:ตอบ|เฉลย)"   # "14. ตอบ ง." ก็ได้
     # ไม่มีคำว่า "ตอบ" ก็ได้ ถ้าตามด้วยตัวเลือกทันที เช่น "5. ง.มวล" "5) ข." "ข้อ 5 ค."
     # (คำอธิบายเป็นข้อ ๆ เช่น "1. เพราะ…" ไม่นับ เพราะหลังเลขไม่ใช่ ก–จ)
-    r"|(?:ข้อ(?:หลัก|ย่อย|เสริม)?(?:ที่)?\s*)?" + _NUM + r"\s*[.):：]?\s*(?=[(\[]?\s*[กขคงจ]\s*[.)\]]))"
+    r"|(?:ข้อ(?:หลัก|ย่อย|เสริม)?(?:ที่)?\s*)?" + _NUM + r"\s*[.):：]?\s*(?=[(\[]?\s*[กขคงจA-Ea-e]\s*[.)\]]))"
 )
 DEFAULT_HEADING_RE = r"^[^\w]*T\d+\s*[:：]"
 
@@ -172,17 +172,17 @@ def split_answer_side(answer_html: str):
 
 # ------------------------------------------------------------------ features
 
-_CHOICE = re.compile(r"^[^\wก-ฮ]*([กขคงจ])\s*[.)]")
+_CHOICE = re.compile(r"^[^\wก-ฮ]*([กขคงจA-Ea-e])\s*[.)]")
 _CORRECT = re.compile(
     r"(?:ตอบ|เฉลย)\s*[:：]?\s*(?:(?:ข้อ(?:หลัก|ย่อย|เสริม)?(?:ที่)?\s*)?\d[\d.]*\s*[:：]?\s*(?:ตอบ\s*[:：]?\s*)?)?"
-    r"[(\[]?\s*([กขคงจ])\s*[.)\]]")
+    r"[(\[]?\s*([กขคงจA-Ea-e])\s*[.)\]]")
 
 
 _CORRECT_BARE = re.compile(
-    r"^[^\w]*(?:ข้อ(?:หลัก|ย่อย|เสริม)?(?:ที่)?\s*)?\d+(?:\.\d+)*\s*[.):：]?\s*[(\[]?\s*([กขคงจ])\s*[.)\]]")
+    r"^[^\w]*(?:ข้อ(?:หลัก|ย่อย|เสริม)?(?:ที่)?\s*)?\d+(?:\.\d+)*\s*[.):：]?\s*[(\[]?\s*([กขคงจA-Ea-e])\s*[.)\]]")
 
 
-_CORRECT_ONLY = re.compile(r"^[^\w]*[(\[]?\s*([กขคงจ])\s*[.)\]]")
+_CORRECT_ONLY = re.compile(r"^[^\w]*[(\[]?\s*([กขคงจA-Ea-e])\s*[.)\]]")
 
 
 def _single_answer(question_html, back_html, q_re, h_re):
@@ -230,7 +230,7 @@ def correct_choice(answer_html: str):
     """อ่านตัวเลือกที่ถูกจากเฉลย เช่น "✅ ข้อ 98 ตอบ ข. …" หรือ "5. ง.มวล" → "ข" / "ง" """
     t = line_text(answer_html)
     m = _CORRECT.search(t) or _CORRECT_BARE.search(t) or _CORRECT_ONLY.search(t)
-    return m.group(1) if m else ""
+    return m.group(1).upper() if m else ""   # A–E / a–e ใช้ตัวใหญ่ (ไทยไม่เปลี่ยน)
 
 
 def inline_reveal(question_html: str, back_html: str, patterns,
@@ -244,6 +244,14 @@ def inline_reveal(question_html: str, back_html: str, patterns,
         return question_html
     parts, groups = segment(question_html, q_re, h_re, allowed=set(answers))
     targets = [g for g in groups if g["n"] in answers]
+    # เลขซ้ำ (เช่นหัวเรื่อง "6. Main Verbs…" กับ "ข้อ 6") → ใช้ช่วงที่มีตัวเลือกมากสุด ไม่ให้เฉลยขึ้น 2 ที่
+    def _nch(g):
+        return sum(1 for j in range(g["start"], g["end"]) if j % 2 == 0 and _CHOICE.match(line_text(parts[j])))
+    best = {}
+    for g in targets:
+        if g["n"] not in best or _nch(g) >= _nch(best[g["n"]]):
+            best[g["n"]] = g
+    targets = [g for g in targets if best[g["n"]] is g]
     if not targets:
         return question_html
 
@@ -265,7 +273,7 @@ def inline_reveal(question_html: str, back_html: str, patterns,
                 if j % 2 == 0:
                     m = _CHOICE.match(line_text(parts[j]))
                     if m:
-                        opts[m.group(1)] = line_text(parts[j])[m.end():]
+                        opts[m.group(1).upper()] = line_text(parts[j])[m.end():]
             if len(opts) >= 2:
                 right = guess_choice(opts, ans)
         if click_choice:
@@ -275,7 +283,7 @@ def inline_reveal(question_html: str, back_html: str, patterns,
                     continue
                 m = _CHOICE.match(line_text(parts[j]))
                 if m:
-                    c = m.group(1)
+                    c = m.group(1).upper()
                     parts[j] = (f'<span class="mqa-choice{" mqa-nf" if noframe else ""}" data-i="{idx}" data-c="{c}" '
                                 f'onclick="mqaPick({idx},\'{c}\')">{parts[j]}</span>')
         # เลขบนคีย์บอร์ด (แยกจาก key = id การ์ด ที่ใช้จำคำตอบ — เดิมใช้ชื่อเดียวกันจนคำตอบข้ามไปการ์ดอื่น)
