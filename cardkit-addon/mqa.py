@@ -1485,11 +1485,11 @@ def setup_menubar():
     _menu = QMenu(MENU_TITLE, mw)
     global _secs_act
     for gname, items in _grouped():
+        if gname == CTX_GROUP:                    # กดแล้วเปิดหน้าตั้งค่าเมนูคลิกขวาเลย (สวิตช์อยู่ในหน้านั้น)
+            _menu.addAction(gname + "…", _open_ctx_actions)
+            continue
         sub = _menu.addMenu(gname)
         sub.setToolTipsVisible(True)
-        if gname == CTX_GROUP:
-            sub.addAction("✎ แก้เมนูคลิกขวา…", _open_ctx_actions)
-            sub.addSeparator()
         for key, title, desc, parent_key in items:
             act = sub.addAction(("      ↳ " + _short_title(title)) if parent_key else _short_title(title))
             act.setCheckable(True)

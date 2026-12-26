@@ -30,7 +30,7 @@ DEFAULTS = [
 ]
 MODES = (("", "ไม่เปลี่ยน"), ("auto", "อัตโนมัติ"), ("general", "เร็ว / ทั่วไป"), ("deep", "ให้เหตุผล / เจาะลึก"),
          ("code", "Pro / โค้ด"))
-THINKS = (("", "ไม่เปลี่ยน"), ("low", "ต่ำ"), ("mid", "ปานกลาง"), ("high", "สูง"))
+THINKS = (("", "ไม่เปลี่ยน"), ("low", "ต่ำ"), ("mid", "ปานกลาง"), ("high", "สูง"), ("max", "สูงสุด"))
 _COPY_ROW = {"label": "📋 คัดลอก", "url": "",
              "prompt": "สร้างภาพประกอบเรื่องข้างบนนี้ ให้จำง่าย เข้าใจทันทีที่เห็น", "copy": True}
 _COPY_ADDED = "context_actions_copy_added"
@@ -335,6 +335,23 @@ class ActionsDialog(QDialog):
         tip.setWordWrap(True)
         tip.setStyleSheet("color: gray;")
         lay.addWidget(tip)
+        # สวิตช์ของหน้านี้ (เดิมอยู่ในเมนู CardKit) · มีผลกับการลาก/ลบ เมื่อเปิดหน้านี้ครั้งถัดไป
+        from .mqa import KEYS, DEFAULT_ON, cfg as _c
+        sw = QHBoxLayout()
+        for key, txt in (("web_search", "เปิดเมนูคลิกขวา"), ("row_drag", "ลากเลขบรรทัดเพื่อย้าย"),
+                         ("row_menu", "คลิกขวาที่แถว = ลบ"), ("row_bksp", "⌫ = ลบแถว")):
+            b = QCheckBox(txt)
+            b.setChecked(bool(_c().get(KEYS[key], key in DEFAULT_ON)))
+            b.setStyleSheet("color: gray;")
+
+            def flip(v, k=key):
+                c = _c()
+                c[KEYS[k]] = bool(v)
+                mw.addonManager.writeConfig(ADDON, c)
+            b.toggled.connect(flip)
+            sw.addWidget(b)
+        sw.addStretch(1)
+        lay.addLayout(sw)
         self.t = QTableWidget(0, 7)
         self.t.setHorizontalHeaderLabels(self.COLS)
         h = self.t.horizontalHeader()
