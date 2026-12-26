@@ -445,6 +445,12 @@ function clean(){
     if(t.nodeValue.indexOf('✅')>=0){first=t;break;}
   }
   if(!first)return;
+  // กันลบเฉลยจริง: ส่วนก่อน ✅ แรกต้องเป็นแค่หัวเรื่องสั้น ๆ (ไม่มี "ข้อ N … ตอบ" และไม่ยาว)
+  var pre='';
+  ts.forEach(function(t){
+    if((hr.compareDocumentPosition(t)&Node.DOCUMENT_POSITION_FOLLOWING)&&(first.compareDocumentPosition(t)&Node.DOCUMENT_POSITION_PRECEDING))pre+=t.nodeValue;
+  });
+  if(/ข้อ[^\n]{0,20}\d[\s\S]*?(ตอบ|เฉลย)/.test(pre)||pre.replace(/\s+/g,'').length>120)return;
   ts.forEach(function(t){
     if((hr.compareDocumentPosition(t)&Node.DOCUMENT_POSITION_FOLLOWING)&&(first.compareDocumentPosition(t)&Node.DOCUMENT_POSITION_PRECEDING))t.nodeValue='';
   });
