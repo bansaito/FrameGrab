@@ -82,6 +82,8 @@
 
 **exam_clean** – การ์ดข้อสอบไม่รก: เหลือแค่ ข้อ N + เฉลย (true/false)
 
+**set_due_thai_digits** – Set Due Date: พิมพ์แป้นไทยก็ได้ตัวเลข (true/false)
+
 **move_gap_8_lines** – ย้ายข้อแล้ว ข้อที่เหลือเว้น 8 บรรทัดระหว่างกัน (true/false)
 
 **add_alt_enter** – หน้า Add: Alt+Enter = Add (Mac: ⌥/control+Enter ด้วย) (true/false)

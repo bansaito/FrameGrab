@@ -145,12 +145,39 @@ def _due_dialog(prompt, parent, default, title):
                 return True
             return False
 
+    # ลืมสลับภาษา (แป้นไทยเกษมณี): ๅ = 1, / = 2, - = 3 … , + = ! · เลขไทย ๑๒๓ ก็ได้
+    def _fix(txt):
+        if not on("due_thai_digits"):
+            return
+        t2 = thai_to_digits(txt)
+        if t2 != txt:
+            pos = e.cursorPosition()
+            e.blockSignals(True)
+            e.setText(t2)
+            e.setCursorPosition(min(pos, len(t2)))
+            e.blockSignals(False)
+    e.textChanged.connect(_fix)
+
     f = _F(d)
     e.installEventFilter(f)
     d.installEventFilter(f)
     e.setFocus()
     ok = d.exec()
     return e.text(), bool(ok)
+
+
+_THAI_ROW = {"ๅ": "1", "/": "2", "-": "3", "ภ": "4", "ถ": "5", "ุ": "6", "ึ": "7", "ค": "8", "ต": "9",
+             "จ": "0", "ข": "-", "+": "!"}
+_THAI_NUM = {chr(0x0E50 + i): str(i) for i in range(10)}      # ๐ ๑ … ๙
+
+
+def thai_to_digits(txt):
+    """ช่องวันทวน: แปลงตัวที่พิมพ์ด้วยแป้นไทยเป็นตัวเลข (1, 3-7, 1! ฯลฯ)"""
+    out = "".join(_THAI_NUM.get(ch, ch) for ch in txt)
+    # มีอักษรไทย หรือยังไม่มีเลขเลย (เช่นพิมพ์ "/" "-" เดี่ยว ๆ) = แป้นไทย → แปลงตามตำแหน่งปุ่ม
+    if any("\u0e00" <= ch <= "\u0e7f" for ch in out) or not any(ch.isdigit() for ch in out):
+        out = "".join(_THAI_ROW.get(ch, ch) for ch in out)
+    return out
 
 
 def _patch_due_dialog():

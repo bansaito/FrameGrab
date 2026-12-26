@@ -43,6 +43,7 @@
     "right_click_row_drag": true,
     "add_alt_enter": true,
     "move_gap_8_lines": true,
+    "set_due_thai_digits": true,
     "exam_clean": true,
     "right_click_row_menu": true,
     "right_click_row_backspace": true,

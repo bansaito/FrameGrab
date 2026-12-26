@@ -45,7 +45,7 @@ KEYS = {"inline": "mqa_inline", "inline_stealth": "mqa_inline_stealth",
         "decks_keep_round": "decks_keep_round_set", "due_button": "toolbar_due_button",
         "auto_ignore_move": "auto_start_ignore_mouse_move", "find_replace": "review_find_replace",
         "next_marker": "next_question_marker", "next_fade": "next_marker_fade",
-        "next_scroll": "next_question_scroll", "due_dialog": "set_due_easy_dialog",
+        "next_scroll": "next_question_scroll", "due_dialog": "set_due_easy_dialog", "due_thai_digits": "set_due_thai_digits",
         "decks_hover_hide": "decks_hover_hide", "decks_keep_unhidden": "decks_keep_unhidden_empty",
         "plus_hint": "plus_hint", "step_presets": "step_presets", "reset_preset": "reset_by_preset",
         "auto_ind_row": "auto_ind_row", "auto_ind_bar": "auto_ind_bar", "auto_ind_bubble": "auto_ind_bubble",
@@ -71,7 +71,7 @@ DEFAULT_ON = {"inline", "inline_stealth", "inline_hidebtn", "inline_accordion",
               "deck_tree", "mac_menubar_fix", "mac_emoji_fix", "deck_scroll", "word_split",
               "decks_hide_empty", "decks_hover_hide", "auto_start", "auto_next", "wrong_move", "move_gap", "web_search", "add_alt_enter", "exam_clean", "row_drag", "row_menu", "row_bksp",
               "decks_keep_round", "due_button", "auto_ignore_move", "find_replace", "next_marker",
-              "next_fade", "next_scroll", "due_dialog", "decks_keep_unhidden", "auto_ind_bar", "auto_ind_row", "plus_hint", "step_presets", "reset_preset"}
+              "next_fade", "next_scroll", "due_dialog", "due_thai_digits", "decks_keep_unhidden", "auto_ind_bar", "auto_ind_row", "plus_hint", "step_presets", "reset_preset"}
 
 
 def on(feature):
@@ -1059,6 +1059,8 @@ OPTIONS = [
      "ระหว่างท่อง ชี้เมาส์ทางขวาของ Sync มีปุ่มโผล่ กดแล้ว Set Due Date ของการ์ดนี้", None),
     ("due_dialog", "Set Due Date: ▲▼ / ลูกกลิ้ง / ปุ่มลัดวัน",
      "หน้าต่าง Set Due Date มีปุ่ม ▲▼ เลื่อนลูกกลิ้งเปลี่ยนเลขได้ และปุ่มลัด วันนี้ 1 7 14 21 30 60 120 180", None),
+    ("due_thai_digits", "ลืมสลับภาษาก็ได้ตัวเลข",
+     "ช่อง Set Due Date: พิมพ์ด้วยแป้นไทย ๅ = 1, / = 2, - = 3 … ข = - , + = ! · เลขไทย ๑๒๓ ก็แปลงให้", "due_dialog"),
     ("find_replace", "⌘F / Ctrl+F = ค้นหาและแทนที่ในการ์ด",
      "หน้าทบทวน: ช่องค้นหามุมขวาบน บอก \"N จาก M\" · ⋮ = แทนที่ / แทนที่ทั้งหมด (แก้ในโน้ตจริง Ctrl+Z ย้อนได้) "
      "· ช่องว่างก็นับ", None),
@@ -1224,7 +1226,7 @@ CTX_GROUP = "🔍 เมนูคลิกขวา"
 GROUPS = [
     ("📝 การ์ดข้อสอบ", ["inline", "inline_stealth", "inline_hidebtn", "inline_accordion", "click_choice",
                        "next_marker", "next_fade", "next_scroll", "wrong_move", "move_gap", "choice_noframe", "exam_clean", "compact_answer", "split_tool", "word_split"]),
-    ("✏️ ทบทวน / แก้ไข", ["keep_scroll", "edit_here", "deck_tree", "due_button", "due_dialog", "find_replace"]),
+    ("✏️ ทบทวน / แก้ไข", ["keep_scroll", "edit_here", "deck_tree", "due_button", "due_dialog", "due_thai_digits", "find_replace"]),
     (CTX_GROUP, ["web_search", "row_drag", "row_menu", "row_bksp"]),
     ("🗂 หน้า Decks", ["decks_hide_empty", "decks_keep_unhidden", "decks_keep_round", "decks_hover_hide", "decks_rounds_only", "deck_scroll", "plus_hint", "step_presets", "reset_preset",
                       "auto_start", "auto_ind_row", "auto_ind_bar", "auto_ind_bubble", "auto_ind_toolbar", "auto_ind_pill",
