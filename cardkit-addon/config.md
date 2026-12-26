@@ -84,6 +84,8 @@
 
 **right_click_row_drag** – เมนูคลิกขวา: ลากเลขบรรทัดเพื่อย้าย (true/false)
 
+**right_click_row_backspace** – เมนูคลิกขวา: เลือกแถวแล้วกด Backspace/Delete = ลบ (true/false)
+
 **right_click_row_menu** – เมนูคลิกขวา: คลิกขวาที่แถว = ลบ / เอาคืน (true/false)
 
 **reset_by_preset** – ↺ เริ่มใหม่ = ค่าพรีเซ็ตที่ใช้อยู่ (1·1·1 → 1·1·1) (true/false)

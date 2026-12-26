@@ -240,7 +240,22 @@ class _TablePaste(QObject):
             return False
         if self.dlg.t.state() == QAbstractItemView.State.EditingState:
             return False                         # กำลังแก้ในช่องอยู่ → ให้ช่องจัดการเอง
+        from aqt.qt import Qt
+        if on("row_bksp") and not ev.modifiers() & ~Qt.KeyboardModifier.KeypadModifier \
+                and ev.key() in (Qt.Key.Key_Backspace, Qt.Key.Key_Delete):
+            # เลือกแถว (เช่นคลิกเลขบรรทัด) แล้วกด ⌫ / Delete = ลบแถวนั้นทันที
+            if t == QEvent.Type.ShortcutOverride:
+                ev.accept()
+                return True
+            self.dlg._del_at(self.dlg.t.currentRow())
+            return True
         k = _cmd_key(ev)
+        if k == "Z" and getattr(self.dlg, "_trash", None):
+            if t == QEvent.Type.ShortcutOverride:
+                ev.accept()
+                return True
+            self.dlg._undo_del()                 # ⌘Z / Ctrl+Z = เอาแถวที่ลบคืน
+            return True
         if k not in ("V", "C"):
             return False
         if t == QEvent.Type.ShortcutOverride:
@@ -542,8 +557,12 @@ class ActionsDialog(QDialog):
 
     def _del_at(self, r):
         if 0 <= r < self.t.rowCount():
+            if not hasattr(self, "_trash"):
+                self._trash = []
             self._trash.append((r, self._get(r)))
             self.t.removeRow(r)
+            if self.t.rowCount():
+                self.t.selectRow(min(r, self.t.rowCount() - 1))
             self._autosave()
 
     def _undo_del(self):

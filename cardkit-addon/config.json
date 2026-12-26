@@ -43,6 +43,7 @@
     "right_click_row_drag": true,
     "add_alt_enter": true,
     "right_click_row_menu": true,
+    "right_click_row_backspace": true,
     "reset_by_preset": true,
     "rounds_step_presets": [[1, 1, 1], [2, 1, 1]],
     "auto_ind_bar": true,
