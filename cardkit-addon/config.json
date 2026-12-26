@@ -42,6 +42,8 @@
     "step_presets": true,
     "right_click_row_drag": true,
     "add_alt_enter": true,
+    "move_gap_8_lines": true,
+    "exam_clean": true,
     "right_click_row_menu": true,
     "right_click_row_backspace": true,
     "reset_by_preset": true,

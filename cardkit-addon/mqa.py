@@ -41,7 +41,7 @@ KEYS = {"inline": "mqa_inline", "inline_stealth": "mqa_inline_stealth",
         "word_split": "word_card_split",
         "decks_hide_empty": "decks_hide_empty", "decks_rounds_only": "decks_rounds_only",
         "auto_start": "auto_start_countdown", "auto_next": "auto_next_deck",
-        "auto_every": "auto_start_every_time", "web_search": "right_click_web_search", "add_alt_enter": "add_alt_enter", "row_drag": "right_click_row_drag", "row_menu": "right_click_row_menu", "row_bksp": "right_click_row_backspace",
+        "auto_every": "auto_start_every_time", "web_search": "right_click_web_search", "move_gap": "move_gap_8_lines", "add_alt_enter": "add_alt_enter", "row_drag": "right_click_row_drag", "exam_clean": "exam_clean", "row_menu": "right_click_row_menu", "row_bksp": "right_click_row_backspace",
         "decks_keep_round": "decks_keep_round_set", "due_button": "toolbar_due_button",
         "auto_ignore_move": "auto_start_ignore_mouse_move", "find_replace": "review_find_replace",
         "next_marker": "next_question_marker", "next_fade": "next_marker_fade",
@@ -69,7 +69,7 @@ DEFAULT_ON = {"inline", "inline_stealth", "inline_hidebtn", "inline_accordion",
               "click_choice", "choice_noframe", "hover_open", "keep_scroll", "edit_here",
               "mouse_back", "mouse_mid_quote", "shift_quote",
               "deck_tree", "mac_menubar_fix", "mac_emoji_fix", "deck_scroll", "word_split",
-              "decks_hide_empty", "decks_hover_hide", "auto_start", "auto_next", "wrong_move", "web_search", "add_alt_enter", "row_drag", "row_menu", "row_bksp",
+              "decks_hide_empty", "decks_hover_hide", "auto_start", "auto_next", "wrong_move", "move_gap", "web_search", "add_alt_enter", "exam_clean", "row_drag", "row_menu", "row_bksp",
               "decks_keep_round", "due_button", "auto_ignore_move", "find_replace", "next_marker",
               "next_fade", "next_scroll", "due_dialog", "decks_keep_unhidden", "auto_ind_bar", "auto_ind_row", "plus_hint", "step_presets", "reset_preset"}
 
@@ -421,7 +421,39 @@ def on_card_will_show(text, card, kind):
               "mqaNextFade": on("next_marker") and on("next_fade"), "mqaNextScroll": on("next_scroll"),
               "mqaNextSym": (cfg().get("next_marker_symbol") or "👉")}
         out = "<script>" + "".join(f"window.{k}={_json.dumps(v)};" for k, v in js.items()) + "</script>" + out
+    if kind in ("reviewQuestion", "reviewAnswer", "previewQuestion", "previewAnswer") and on("exam_clean"):
+        out += CLEAN_JS
     return out
+
+
+# การ์ดข้อสอบไม่รก: "T1.4.4 · ม.6 68 · ข้อ 7" → "ข้อ 7" · ซ่อนป้าย Paragraph / Writing
+# หน้าเฉลย: ตัดทุกอย่างก่อน ✅ แรก (หัวเรื่อง) · "✅ ม.6 68 · ข้อ 21 ตอบ" → "✅ ข้อ 21 ตอบ"
+CLEAN_JS = r"""<script>(function(){
+function texts(root){var w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),n,a=[];while(n=w.nextNode())a.push(n);return a;}
+function clean(){
+  var root=document.getElementById('qa')||document.body; if(!root)return;
+  var hr=document.getElementById('answer'), first=null, ts=texts(root);
+  ts.forEach(function(t){
+    var s=t.nodeValue, r=s.replace(/(^|\n|✅\s*)[^\n✅]*?·\s*(?=ข้อ\s*\d)/g,'$1');
+    if(/^\s*(Paragraph|Writing|Reading|Passage|Part|Section|Situation|Conversation)\b[^\n]{0,40}$/i.test(r)
+       && t.parentElement && t.parentElement.textContent.trim()===r.trim()) t.parentElement.style.display='none';
+    if(r!==s)t.nodeValue=r;
+  });
+  if(!hr)return;
+  for(var i=0;i<ts.length;i++){var t=ts[i];
+    if(!(hr.compareDocumentPosition(t)&Node.DOCUMENT_POSITION_FOLLOWING))continue;
+    if(t.nodeValue.indexOf('✅')>=0){first=t;break;}
+  }
+  if(!first)return;
+  ts.forEach(function(t){
+    if((hr.compareDocumentPosition(t)&Node.DOCUMENT_POSITION_FOLLOWING)&&(first.compareDocumentPosition(t)&Node.DOCUMENT_POSITION_PRECEDING))t.nodeValue='';
+  });
+  root.querySelectorAll('img').forEach(function(im){
+    if((hr.compareDocumentPosition(im)&Node.DOCUMENT_POSITION_FOLLOWING)&&(first.compareDocumentPosition(im)&Node.DOCUMENT_POSITION_PRECEDING))im.style.display='none';
+  });
+}
+clean();setTimeout(clean,60);setTimeout(clean,400);
+})();</script>"""
 
 
 def _render_card(text, card, kind):
@@ -879,7 +911,8 @@ def _do_move(nums):
             new.fields[0], new.fields[1] = front, back
             new.tags = tags + [TAG_MOVED]
             col.add_note(new, did)
-        orig.fields[0], orig.fields[1] = P.remove_questions(orig.fields[0], orig.fields[1], nums, pat)
+        orig.fields[0], orig.fields[1] = P.remove_questions(orig.fields[0], orig.fields[1], nums, pat,
+                                                             gap=8 if on("move_gap") else 0)
         col.update_note(orig)
 
     def done():
@@ -938,6 +971,8 @@ OPTIONS = [
      "การ์ดหลายข้อ: ตอบเสร็จ ถ้าข้อถัดไปอยู่นอกจอ จะเลื่อนลงให้เห็นโจทย์และตัวเลือก (เลื่อนน้อยที่สุด)", "click_choice"),
     ("wrong_move", "ตอบผิด → มีปุ่ม \"↪ ย้ายข้อนี้\" ชั่วคราว",
      "คลิกตัวเลือกผิดแล้วมีปุ่มสีฟ้าต่อท้าย ❌ ประมาณ 4 วิ (ชี้เมาส์ = ค้างไว้) · หายไปแล้วชี้ที่ตัวเลือก ❌ = โผล่อีก · กดแล้วเปิดแผงย้ายข้อ", "click_choice"),
+    ("move_gap", "ย้ายข้อแล้ว ข้อที่เหลือห่างกัน 8 บรรทัดเสมอ",
+     "การ์ดเดิมหลังย้ายข้อออก: ท้ายตัวเลือกสุดท้าย (หน้าโจทย์) และท้ายเฉลย (หน้าหลัง) เว้น 8 บรรทัดก่อนข้อถัดไป", None),
     ("choice_noframe", "ไม่มีกรอบสี เหลือแค่ ✅ ❌",
      "ตัวเลือกที่ตอบไม่มีกล่องสีเขียว/แดง มีแค่อีโมจิต่อท้าย", "click_choice"),
     ("compact_answer", "ย่อเฉลยเหลือแค่บรรทัดคำตอบ",
@@ -1005,6 +1040,8 @@ OPTIONS = [
      "· แถวติดกับที่ซ่อนมีปุ่ม + เปิดคืน", None),
     ("add_alt_enter", "หน้า Add: Alt+Enter = Add",
      "เหมือน Ctrl+Enter · Mac: ⌥ Enter และ control+Enter ก็ได้ (กันกดสลับคีย์)", None),
+    ("exam_clean", "การ์ดข้อสอบไม่รก (เหลือแค่ ข้อ N + เฉลย)",
+     "ตัด \"T1.4.4 · ม.6 68 ·\" หน้าเลขข้อ · ซ่อนป้าย Paragraph / Writing · หน้าเฉลยตัดหัวเรื่องก่อน ✅", None),
     ("web_search", "คลิกขวา → ค้นหา / สร้างภาพ (ตั้งเองได้)",
      "เลือกข้อความแล้วคลิกขวา มี \"🔍 ค้นหาในเว็บ\" และ \"🎨 สร้างภาพ\" (Gemini) "
      "· เพิ่ม/แก้บรรทัดและ prompt เองได้ที่ \"แก้เมนูคลิกขวา…\"", None),
@@ -1186,7 +1223,7 @@ CTX_GROUP = "🔍 เมนูคลิกขวา"
 # หมวดของเมนู / แท็บตั้งค่า (ลำดับตามนี้)
 GROUPS = [
     ("📝 การ์ดข้อสอบ", ["inline", "inline_stealth", "inline_hidebtn", "inline_accordion", "click_choice",
-                       "next_marker", "next_fade", "next_scroll", "wrong_move", "choice_noframe", "compact_answer", "split_tool", "word_split"]),
+                       "next_marker", "next_fade", "next_scroll", "wrong_move", "move_gap", "choice_noframe", "exam_clean", "compact_answer", "split_tool", "word_split"]),
     ("✏️ ทบทวน / แก้ไข", ["keep_scroll", "edit_here", "deck_tree", "due_button", "due_dialog", "find_replace"]),
     (CTX_GROUP, ["web_search", "row_drag", "row_menu", "row_bksp"]),
     ("🗂 หน้า Decks", ["decks_hide_empty", "decks_keep_unhidden", "decks_keep_round", "decks_hover_hide", "decks_rounds_only", "deck_scroll", "plus_hint", "step_presets", "reset_preset",

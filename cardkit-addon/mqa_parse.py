@@ -130,14 +130,18 @@ def segment(fragment: str, marker_re, heading_re, allowed=None):
             return i - 1
         return i
 
-    groups, heading = [], ""
+    groups, heading, hfresh = [], "", None
     for k, (i, kind, n) in enumerate(marks):
         start = start_of(i)
         end = start_of(marks[k + 1][0]) if k + 1 < len(marks) else len(parts)
         if kind == "h":
             heading = balance("".join(parts[start:end]))
+            if hfresh is None:
+                hfresh = start
             continue
-        groups.append({"n": n, "start": start, "end": end, "heading": heading})
+        groups.append({"n": n, "start": start, "end": end, "heading": heading,
+                       "block": start if hfresh is None else hfresh})
+        hfresh = None
     return parts, groups
 
 
@@ -328,7 +332,7 @@ def split_fields(front_field: str, back_field: str, patterns):
     return pieces
 
 
-def remove_questions(front_field: str, back_field: str, nums, patterns):
+def remove_questions(front_field: str, back_field: str, nums, patterns, gap=0):
     """ตัดโจทย์ (ช่องแรก) และเฉลย (ช่องที่สอง) ของข้อที่อยู่ใน nums ออก
     คืน (front ใหม่, back ใหม่) — ส่วนอื่นของการ์ดคงเดิม"""
     q_re, a_re, h_re = patterns
@@ -344,9 +348,32 @@ def remove_questions(front_field: str, back_field: str, nums, patterns):
             return fragment
         for start, end in sorted(spans, reverse=True):
             del parts[start:end]
-        return _trim_breaks(balance("".join(parts)))
+        out = _trim_breaks(balance("".join(parts)))
+        if gap:
+            out = space_groups(out, marker_re, h_re, known if marker_re is q_re else None, gap)
+        return out
 
     return cut(front_field, q_re), cut(back_field, a_re)
+
+
+_BLOCK_END = re.compile(r"</(?:div|p|li|h[1-6]|ul|ol|table)\s*>\s*$", re.I)
+
+
+def space_groups(fragment, marker_re, heading_re, allowed=None, gap=8):
+    """ระหว่างข้อ (ท้ายตัวเลือกสุดท้าย / ท้ายเฉลย → ข้อถัดไป) เว้นบรรทัดว่างเท่ากันเสมอ = gap บรรทัด"""
+    parts, groups = segment(fragment, marker_re, heading_re, allowed=allowed)
+    if len(groups) < 2:
+        return fragment
+    starts = [g["block"] for g in groups]
+    out = ["".join(parts[:starts[0]])]
+    for k, a in enumerate(starts):
+        b = starts[k + 1] if k + 1 < len(starts) else len(parts)
+        chunk = "".join(parts[a:b])
+        if k + 1 < len(starts):
+            chunk = re.sub(rf"{_EMPTY}+$", "", chunk, flags=re.I)
+            chunk += "<br>" * (gap if _BLOCK_END.search(chunk) else gap + 1)
+        out.append(chunk)
+    return "".join(out)
 
 
 def mark_questions(fragment: str, patterns, back_html: str = "") -> str:

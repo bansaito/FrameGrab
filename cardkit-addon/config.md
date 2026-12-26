@@ -80,6 +80,10 @@
 
 **decks_hide_empty** – หน้า Decks ซ่อน deck ที่ไม่มีการ์ดวันนี้ (มีปุ่ม "แสดงทั้งหมด" ท้ายตาราง) (true/false)
 
+**exam_clean** – การ์ดข้อสอบไม่รก: เหลือแค่ ข้อ N + เฉลย (true/false)
+
+**move_gap_8_lines** – ย้ายข้อแล้ว ข้อที่เหลือเว้น 8 บรรทัดระหว่างกัน (true/false)
+
 **add_alt_enter** – หน้า Add: Alt+Enter = Add (Mac: ⌥/control+Enter ด้วย) (true/false)
 
 **right_click_row_drag** – เมนูคลิกขวา: ลากเลขบรรทัดเพื่อย้าย (true/false)
