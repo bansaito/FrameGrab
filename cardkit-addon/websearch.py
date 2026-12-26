@@ -339,7 +339,8 @@ class ActionsDialog(QDialog):
         from .mqa import KEYS, DEFAULT_ON, cfg as _c
         sw = QHBoxLayout()
         for key, txt in (("web_search", "เปิดเมนูคลิกขวา"), ("row_drag", "ลากเลขบรรทัดเพื่อย้าย"),
-                         ("row_menu", "คลิกขวาที่แถว = ลบ"), ("row_bksp", "⌫ = ลบแถว")):
+                         ("row_menu", "คลิกขวาที่แถว = ลบ"), ("row_bksp", "⌫ = ลบแถว"),
+                         ("shared_prompt", "คลุมดำประโยคซ้ำ = แก้ทุกแถว")):
             b = QCheckBox(txt)
             b.setChecked(bool(_c().get(KEYS[key], key in DEFAULT_ON)))
             b.setStyleSheet("color: gray;")
@@ -366,6 +367,20 @@ class ActionsDialog(QDialog):
         head = QHBoxLayout()
         self.plabel = QLabel("prompt ของบรรทัดที่เลือก:")
         head.addWidget(self.plabel)
+        # ส่วนที่ใช้ร่วมกันหลายแถว (ขึ้นเฉพาะตอนคลุมดำ)
+        self.share_lbl = QLabel("")
+        self.share_lbl.setStyleSheet("color:#C4B5FD; background:rgba(139,92,246,0.18);"
+                                     " border-radius:4px; padding:1px 6px; font-size:11px;")
+        self.share_lbl.hide()
+        head.addWidget(self.share_lbl)
+        self.share_solo = QPushButton("แก้แถวนี้แถวเดียว")
+        self.share_solo.setCheckable(True)
+        self.share_solo.setFlat(True)
+        self.share_solo.setStyleSheet("font-size:11px; color:gray;")
+        self.share_solo.toggled.connect(lambda v: self._paint_share())
+        self.share_solo.hide()
+        head.addWidget(self.share_solo)
+        self._sh = None
         head.addStretch(1)
         pst = QPushButton("📋 วาง")
         pst.setToolTip("วางข้อความจากคลิปบอร์ด (⌘V / Ctrl+V ก็ได้)")
@@ -375,6 +390,7 @@ class ActionsDialog(QDialog):
         self.pe = _PasteEdit()
         self.pe.setPlaceholderText("เช่น สร้างภาพประกอบเรื่องข้างบนนี้ ให้จำง่าย\n(จะต่อท้ายข้อความที่คลุมดำให้เอง)")
         self.pe.textChanged.connect(self._pe_changed)
+        self.pe.selectionChanged.connect(self._sel_changed)
         lay.addWidget(self.pe, 2)
         self._loading = False
         self._ready = False
@@ -477,7 +493,94 @@ class ActionsDialog(QDialog):
                 w.setCursorPosition(w.cursorPositionAt(w.mapFromGlobal(QCursor.pos())))
         QTimer.singleShot(0, place)
 
+    # ---- ประโยคที่ใช้ร่วมกันหลายแถว: คลุมดำ → แก้ที่เดียว แถวอื่นเปลี่ยนตาม
+    SHARE_MIN = 12
+
+    def _prompt(self, r):
+        it = self.t.item(r, 3)
+        return it.text() if it else ""
+
+    def _sel_changed(self):
+        if self._loading or not on("shared_prompt"):
+            return
+        cur = self.pe.textCursor()
+        text = self.pe.toPlainText()
+        if cur.hasSelection():
+            a, b = cur.selectionStart(), cur.selectionEnd()
+            sel = text[a:b]
+            me = self.t.currentRow()
+            rows = [r for r in range(self.t.rowCount())
+                    if r != me and len(sel.strip()) >= self.SHARE_MIN and sel in self._prompt(r)]
+            if rows:
+                self._sh = {"s": sel, "pre": text[:a], "post": text[b:], "rows": rows}
+                self.share_solo.setChecked(False)
+            else:
+                self._sh = None
+        elif self._sh:
+            p = cur.position()
+            if p < len(self._sh["pre"]) or p > len(text) - len(self._sh["post"]):
+                self._sh = None                    # เลื่อนออกนอกช่วงที่ใช้ร่วม = เลิกตาม
+        self._paint_share()
+
+    def _paint_share(self):
+        from aqt.qt import QColor, QTextCursor, QTextEdit
+        sh = self._sh
+        live = bool(sh) and not self.share_solo.isChecked()
+        sels = []
+        if sh:
+            text = self.pe.toPlainText()
+            a, b = len(sh["pre"]), len(text) - len(sh["post"])
+            if b > a and not self.pe.textCursor().hasSelection():
+                es = QTextEdit.ExtraSelection()
+                es.format.setBackground(QColor(139, 92, 246, 70 if live else 25))
+                c = self.pe.textCursor()
+                c.setPosition(a)
+                c.setPosition(b, QTextCursor.MoveMode.KeepAnchor)
+                es.cursor = c
+                sels.append(es)
+        self.pe.setExtraSelections(sels)
+        rows = set(sh["rows"]) if live else set()
+        was, self._loading = self._loading, True        # เปลี่ยนสีพื้นช่อง ≠ แก้ข้อความ (ไม่โหลดกล่องใหม่)
+        self.t.blockSignals(True)
+        for r in range(self.t.rowCount()):
+            it = self.t.item(r, 3)
+            if it is not None:
+                it.setBackground(QColor(139, 92, 246, 60) if r in rows else QColor(0, 0, 0, 0))
+        self.t.blockSignals(False)
+        self._loading = was
+        self.t.viewport().update()
+        if sh:
+            self.share_lbl.setText(f"ใช้ร่วม {len(sh['rows']) + 1} แถว · แก้ตรงนี้ = เปลี่ยนทุกแถว"
+                                   if live else "แก้เฉพาะแถวนี้")
+        self.share_lbl.setVisible(bool(sh))
+        self.share_solo.setVisible(bool(sh))
+
+    def _share_apply(self, new):
+        sh = self._sh
+        if not sh or self.share_solo.isChecked():
+            return
+        pre, post = sh["pre"], sh["post"]
+        if not (new.startswith(pre) and new.endswith(post) and len(new) >= len(pre) + len(post)):
+            self._sh = None                        # แก้นอกช่วง = เลิกตาม
+            return
+        x = new[len(pre):len(new) - len(post)]
+        if x == sh["s"]:
+            return
+        self._loading = True
+        for r in sh["rows"]:
+            it = self.t.item(r, 3)
+            if it is not None and sh["s"] in it.text():
+                it.setText(it.text().replace(sh["s"], x, 1))
+        self._loading = False
+        sh["s"] = x
+        if not x.strip():
+            self._sh = None                        # ลบทิ้งหมด = จบ
+
     def _load_pe(self, r):
+        self._sh = None
+        if hasattr(self, "share_lbl"):
+            self.share_lbl.hide()
+            self.share_solo.hide()
         self._loading = True
         it = self.t.item(r, 3) if r >= 0 else None
         self.pe.setEnabled(it is not None)
@@ -499,6 +602,9 @@ class ActionsDialog(QDialog):
         self._loading = True
         it.setText(self.pe.toPlainText())
         self._loading = False
+        if self._sh:
+            self._share_apply(self.pe.toPlainText())
+            self._paint_share()
 
     def _item_changed(self, it):
         self._autosave()

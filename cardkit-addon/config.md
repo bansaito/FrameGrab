@@ -90,6 +90,8 @@
 
 **right_click_row_drag** – เมนูคลิกขวา: ลากเลขบรรทัดเพื่อย้าย (true/false)
 
+**right_click_shared_prompt** – เมนูคลิกขวา: คลุมดำประโยคซ้ำแล้วแก้ทุกแถวพร้อมกัน (true/false)
+
 **right_click_row_backspace** – เมนูคลิกขวา: เลือกแถวแล้วกด Backspace/Delete = ลบ (true/false)
 
 **right_click_row_menu** – เมนูคลิกขวา: คลิกขวาที่แถว = ลบ / เอาคืน (true/false)

@@ -47,6 +47,7 @@
     "exam_clean": true,
     "right_click_row_menu": true,
     "right_click_row_backspace": true,
+    "right_click_shared_prompt": true,
     "reset_by_preset": true,
     "rounds_step_presets": [[1, 1, 1], [2, 1, 1]],
     "auto_ind_bar": true,
