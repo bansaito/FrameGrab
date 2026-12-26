@@ -41,6 +41,7 @@
     "plus_hint": true,
     "step_presets": true,
     "right_click_row_drag": true,
+    "add_alt_enter": true,
     "right_click_row_menu": true,
     "reset_by_preset": true,
     "rounds_step_presets": [[1, 1, 1], [2, 1, 1]],
