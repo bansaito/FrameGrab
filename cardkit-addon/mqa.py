@@ -1047,6 +1047,11 @@ class SettingsDialog(QDialog):
             page = QWidget()
             pl = QVBoxLayout(page)
             pages[gname] = pl
+            if gname == CTX_GROUP:                    # ปุ่มเปิดหน้าแก้รายการเมนู อยู่บนสุดของแท็บ
+                eb = QPushButton("✎ แก้เมนูคลิกขวา…")
+                eb.clicked.connect(lambda: __import__(__name__.rsplit(".", 1)[0] + ".websearch",
+                                                      fromlist=["x"]).open_dialog(self))
+                pl.addWidget(eb)
             for o in items:
                 key_tab[o[0]] = gname
             sc = QScrollArea()
@@ -1136,9 +1141,6 @@ class SettingsDialog(QDialog):
         hint.setWordWrap(True)
         hint.setStyleSheet("color: gray; font-size: 11px;")
         lay.addWidget(hint)
-        cb = QPushButton("🖱  แก้เมนูคลิกขวา…")
-        cb.clicked.connect(lambda: __import__(__name__.rsplit(".", 1)[0] + ".websearch", fromlist=["x"]).open_dialog(self))
-        lay.addWidget(cb)
         kb = QPushButton("⌨  ตั้งคีย์ลัด…")
         kb.setToolTip("เปลี่ยนปุ่มลัดของปุ่มลอย Rounds เช่น อีก 1 รอบ / ย้อน / เริ่มใหม่")
 
@@ -1179,11 +1181,14 @@ _secs_act = None
 _move_act = None
 
 
+CTX_GROUP = "🔍 เมนูคลิกขวา"
+
 # หมวดของเมนู / แท็บตั้งค่า (ลำดับตามนี้)
 GROUPS = [
     ("📝 การ์ดข้อสอบ", ["inline", "inline_stealth", "inline_hidebtn", "inline_accordion", "click_choice",
                        "next_marker", "next_fade", "next_scroll", "wrong_move", "choice_noframe", "compact_answer", "split_tool", "word_split"]),
-    ("✏️ ทบทวน / แก้ไข", ["keep_scroll", "edit_here", "deck_tree", "web_search", "row_drag", "row_menu", "row_bksp", "due_button", "due_dialog", "find_replace"]),
+    ("✏️ ทบทวน / แก้ไข", ["keep_scroll", "edit_here", "deck_tree", "due_button", "due_dialog", "find_replace"]),
+    (CTX_GROUP, ["web_search", "row_drag", "row_menu", "row_bksp"]),
     ("🗂 หน้า Decks", ["decks_hide_empty", "decks_keep_unhidden", "decks_keep_round", "decks_hover_hide", "decks_rounds_only", "deck_scroll", "plus_hint", "step_presets", "reset_preset",
                       "auto_start", "auto_ind_row", "auto_ind_bar", "auto_ind_bubble", "auto_ind_toolbar", "auto_ind_pill",
                       "auto_ignore_move", "auto_next"]),
@@ -1482,6 +1487,9 @@ def setup_menubar():
     for gname, items in _grouped():
         sub = _menu.addMenu(gname)
         sub.setToolTipsVisible(True)
+        if gname == CTX_GROUP:
+            sub.addAction("✎ แก้เมนูคลิกขวา…", _open_ctx_actions)
+            sub.addSeparator()
         for key, title, desc, parent_key in items:
             act = sub.addAction(("      ↳ " + _short_title(title)) if parent_key else _short_title(title))
             act.setCheckable(True)
@@ -1490,8 +1498,6 @@ def setup_menubar():
             act.triggered.connect(lambda checked, k=key: _toggle(k, checked))
             if key == "auto_start":
                 _add_time_menus(sub)
-            if key == "web_search":
-                sub.addAction("      ✎ แก้เมนูคลิกขวา…", _open_ctx_actions)
             if key == "next_marker":
                 _add_symbol_menu(sub)
         sub.aboutToShow.connect(_sync_checks)
