@@ -29,7 +29,7 @@ class LiveTest {
     private fun sh(cmd: String): String = android.os.ParcelFileDescriptor.AutoCloseInputStream(ins.uiAutomation.executeShellCommand(cmd)).readBytes().decodeToString()
 
     @Before fun clean() {
-        LiveRecService.root(c).deleteRecursively()
+        LiveRecService.root(c).deleteRecursively(); LiveRecService.lastResult = null; LiveRecService.lastError = null
         sh("pm grant com.v2f.framegrab android.permission.POST_NOTIFICATIONS")
     }
 
@@ -127,7 +127,7 @@ class LiveTest {
         println("name $name"); assertTrue(name.contains("ome.") || name.contains("ome_") || name.contains("ome"))
         // ไฟล์เปิดในหน้าแตกเฟรมได้ ไม่แตกเองทันที
         ins.startActivitySync(Intent(c, VideoFramesActivity::class.java).setAction(Intent.ACTION_VIEW).setData(out[0].uri).putExtra(VideoFramesActivity.EXTRA_WAIT, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        Thread.sleep(2500); shot("frames")
+        Thread.sleep(5000); shot("frames")
     }
     @Test fun liveEnds_byItself() {
         TikTokLive.open = ::fake

@@ -173,7 +173,7 @@ class VideoFramesActivity : Activity() {
     private fun ownerFromName(uri: Uri): String? = try {
         contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
             if (!c.moveToFirst()) null else c.getString(0)
-        }?.let { n -> Regex("""^(.+?)-\d{2}-\d{2}-\d{4}-\d{4}\.\w+$""").matchEntire(n)?.groupValues?.get(1) }
+        }?.let { n -> Regex("""^(.+?)-\d{2}-\d{2}-\d{4}-\d{4}(?: ?\(\d+\))?\.\w+$""").matchEntire(n)?.groupValues?.get(1) }
             ?.takeIf { !it.equals("FrameGrab", ignoreCase = true) }
     } catch (e: Exception) { null }
 
