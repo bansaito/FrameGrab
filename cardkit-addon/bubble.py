@@ -488,6 +488,14 @@ class Menu(QFrame):
             self._cup_ring = _CupRing()
             bottom.addWidget(self._cup_ring)
         bottom.addWidget(cup)
+        if _opt("coffee_key") and _opt("coffee_hint"):
+            from . import shortcuts as SC
+            keys = SC.get("coffee")
+            if keys:
+                hint = QLabel(keys[0])                   # คีย์ลัดจาง ๆ ข้าง ☕
+                hint.setStyleSheet("color: rgba(156,163,175,0.45); font-size: 10px; background: transparent;")
+                hint.setToolTip("กด " + SC.text("coffee") + " = พัก / เลิกพัก")
+                bottom.addWidget(hint)
         bottom.addWidget(allb)
         bottom.addWidget(gear)
         bottom.addWidget(close)

@@ -21,7 +21,9 @@ DEFAULT_ANSWER_RE = (
     r"|(?:ข้อ(?:หลัก|ย่อย|เสริม)?(?:ที่)?\s*)?" + _NUM + r"\s*[.):：]?\s*(?:ตอบ|เฉลย)"   # "14. ตอบ ง." ก็ได้
     # ไม่มีคำว่า "ตอบ" ก็ได้ ถ้าตามด้วยตัวเลือกทันที เช่น "5. ง.มวล" "5) ข." "ข้อ 5 ค."
     # (คำอธิบายเป็นข้อ ๆ เช่น "1. เพราะ…" ไม่นับ เพราะหลังเลขไม่ใช่ ก–จ)
-    r"|(?:ข้อ(?:หลัก|ย่อย|เสริม)?(?:ที่)?\s*)?" + _NUM + r"\s*[.):：]?\s*(?=[(\[]?\s*[กขคงจA-Ea-e]\s*[.)\]]))"
+    r"|(?:ข้อ(?:หลัก|ย่อย|เสริม)?(?:ที่)?\s*)?" + _NUM + r"\s*[.):：]?\s*(?=[(\[]?\s*[กขคงจA-Ea-e]\s*[.)\]])"
+    # ตัวเลือกเป็นเลข: "ข้อ 8 2. hers" (ต้องมีคำว่า ข้อ + เว้นวรรคก่อนเลขตัวเลือก)
+    r"|ข้อ(?:หลัก|ย่อย|เสริม)?(?:ที่)?\s*" + _NUM + r"\s*[:：]?\s+(?=[(\[]?[1-5]\s*[.)\]]\s*\S))"
 )
 DEFAULT_HEADING_RE = r"^[^\w]*T\d+\s*[:：]"
 
@@ -111,9 +113,16 @@ def segment(fragment: str, marker_re, heading_re, allowed=None):
     """
     parts = _BOUNDARY.split(fragment)
     marks = []  # (index_in_parts, kind, n)
+    expect = 0    # หลัง "ข้อ N" ที่ยังไม่มีตัวเลือก ก–ง: บรรทัด 1. 2. 3. 4. ต่อกัน = ตัวเลือก ไม่ใช่ข้อใหม่
     for i in range(0, len(parts), 2):
         text = line_text(parts[i])
         if not text:
+            continue
+        if expect and _CHOICE.match(text):
+            expect = 0
+        m0 = _CHOICE_NUM.match(text)
+        if expect and m0 and m0.group(1) == str(expect) and len(text) <= 120:
+            expect += 1
             continue
         n = _match_num(marker_re, text)
         if n and allowed is not None and n not in allowed:
@@ -122,6 +131,8 @@ def segment(fragment: str, marker_re, heading_re, allowed=None):
                 n = None          # เลขลอย ๆ ที่ไม่มีเฉลยคู่กัน = รายการในเนื้อโจทย์ ไม่ใช่ข้อใหม่
         if n is not None:
             marks.append((i, "q", n))
+            mm = marker_re.search(text)
+            expect = 1 if mm and _HAS_KHO.search(text[:mm.end()]) else 0
         elif heading_re.search(text):
             marks.append((i, "h", None))
 
@@ -173,6 +184,30 @@ def split_answer_side(answer_html: str):
 # ------------------------------------------------------------------ features
 
 _CHOICE = re.compile(r"^[^\wก-ฮ]*([กขคงจA-Ea-e])\s*[.)]")
+_CHOICE_NUM = re.compile(r"^[^\wก-ฮ]*([1-5])\s*[.)]\s*(?=\S)")       # ตัวเลือกเป็นเลข 1. 2. 3. 4.
+_CORRECT_NUM = re.compile(
+    r"(?:(?:ตอบ|เฉลย)\s*[:：]?\s*(?:ข้อ(?:หลัก|ย่อย|เสริม)?(?:ที่)?\s*\d[\d.]*\s*[:：]?\s*)?"
+    r"|^[^\w]*ข้อ(?:หลัก|ย่อย|เสริม)?(?:ที่)?\s*\d+(?:\.\d+)*\s*[:：]?\s+)"
+    r"[(\[]?([1-5])\s*[.)\]]")
+
+
+def group_choices(parts, g):
+    """บรรทัดตัวเลือกของข้อ g → [(index ใน parts, ตัวเลือก)] · ใช้ ก–จ / A–E ก่อน ไม่มีค่อยใช้เลข 1–5"""
+    let, num = [], []
+    for j in range(g["start"], g["end"]):
+        if j % 2:
+            continue
+        t = line_text(parts[j])
+        m = _CHOICE.match(t)
+        if m:
+            let.append((j, m.group(1).upper(), t[m.end():]))
+            continue
+        m = _CHOICE_NUM.match(t)
+        if m:
+            num.append((j, m.group(1), t[m.end():]))
+    if let:
+        return let
+    return num if len(num) >= 2 and num[0][1] == "1" else []
 _CORRECT = re.compile(
     r"(?:ตอบ|เฉลย)\s*[:：]?\s*(?:(?:ข้อ(?:หลัก|ย่อย|เสริม)?(?:ที่)?\s*)?\d[\d.]*\s*[:：]?\s*(?:ตอบ\s*[:：]?\s*)?)?"
     r"[(\[]?\s*([กขคงจA-Ea-e])\s*[.)\]]")
@@ -191,8 +226,7 @@ def _single_answer(question_html, back_html, q_re, h_re):
     parts, groups = segment(question_html, q_re, h_re)
 
     def n_choices(g):
-        return sum(1 for j in range(g["start"], g["end"])
-                   if j % 2 == 0 and _CHOICE.match(line_text(parts[j])))
+        return len(group_choices(parts, g))
     # นับเฉพาะ "ข้อ" ที่มีตัวเลือก ก–ง อย่างน้อย 2 ตัว (เลขในคำอธิบาย เช่น "🎭 4. …" ไม่นับ)
     groups = [g for g in groups if g["n"] and n_choices(g) >= 2]
     if len(groups) != 1:
@@ -226,9 +260,12 @@ def guess_choice(choices, answer_html):
     return best[0][0]
 
 
-def correct_choice(answer_html: str):
-    """อ่านตัวเลือกที่ถูกจากเฉลย เช่น "✅ ข้อ 98 ตอบ ข. …" หรือ "5. ง.มวล" → "ข" / "ง" """
+def correct_choice(answer_html: str, numeric=False):
+    """อ่านตัวเลือกที่ถูกจากเฉลย เช่น "✅ ข้อ 98 ตอบ ข. …" หรือ "5. ง.มวล" → "ข" / "ง" · ตัวเลือกเลข: "ข้อ 8 2. hers" → "2" """
     t = line_text(answer_html)
+    if numeric:
+        m = _CORRECT_NUM.search(t)
+        return m.group(1) if m else ""
     m = _CORRECT.search(t) or _CORRECT_BARE.search(t) or _CORRECT_ONLY.search(t)
     return m.group(1).upper() if m else ""   # A–E / a–e ใช้ตัวใหญ่ (ไทยไม่เปลี่ยน)
 
@@ -246,7 +283,7 @@ def inline_reveal(question_html: str, back_html: str, patterns,
     targets = [g for g in groups if g["n"] in answers]
     # เลขซ้ำ (เช่นหัวเรื่อง "6. Main Verbs…" กับ "ข้อ 6") → ใช้ช่วงที่มีตัวเลือกมากสุด ไม่ให้เฉลยขึ้น 2 ที่
     def _nch(g):
-        return sum(1 for j in range(g["start"], g["end"]) if j % 2 == 0 and _CHOICE.match(line_text(parts[j])))
+        return len(group_choices(parts, g))
     best = {}
     for g in targets:
         if g["n"] not in best or _nch(g) >= _nch(best[g["n"]]):
@@ -266,24 +303,17 @@ def inline_reveal(question_html: str, back_html: str, patterns,
     inserts = []
     for idx, g in enumerate(targets, start=1):
         ans = answers[g["n"]]
-        right = correct_choice(ans)
+        chs = group_choices(parts, g)
+        numeric = bool(chs) and chs[0][1].isdigit()
+        right = correct_choice(ans, numeric=numeric)
         if not right:
-            opts = {}
-            for j in range(g["start"], g["end"]):
-                if j % 2 == 0:
-                    m = _CHOICE.match(line_text(parts[j]))
-                    if m:
-                        opts[m.group(1).upper()] = line_text(parts[j])[m.end():]
+            opts = {c: t for _j, c, t in chs}
             if len(opts) >= 2:
                 right = guess_choice(opts, ans)
         if click_choice:
-            # ห่อบรรทัด ก./ข./ค./ง. ให้คลิกตอบได้ (แก้ใน parts ตรง ๆ ไม่เปลี่ยนตำแหน่ง)
-            for j in range(g["start"], g["end"]):
-                if j % 2:
-                    continue
-                m = _CHOICE.match(line_text(parts[j]))
-                if m:
-                    c = m.group(1).upper()
+            # ห่อบรรทัด ก./ข./ค./ง. (หรือ 1. 2. 3. 4.) ให้คลิกตอบได้ (แก้ใน parts ตรง ๆ ไม่เปลี่ยนตำแหน่ง)
+            for j, c, _t in chs:
+                if True:
                     parts[j] = (f'<span class="mqa-choice{" mqa-nf" if noframe else ""}" data-i="{idx}" data-c="{c}" '
                                 f'onclick="mqaPick({idx},\'{c}\')">{parts[j]}</span>')
         # เลขบนคีย์บอร์ด (แยกจาก key = id การ์ด ที่ใช้จำคำตอบ — เดิมใช้ชื่อเดียวกันจนคำตอบข้ามไปการ์ดอื่น)
