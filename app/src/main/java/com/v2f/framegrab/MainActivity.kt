@@ -57,6 +57,7 @@ class MainActivity : Activity() {
     private lateinit var clearBtn: TextView
     private lateinit var appsPermBtn: TextView
     private lateinit var appsNote: TextView
+    private lateinit var liveStopBtn: TextView
 
     private fun dp(v: Float): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, resources.displayMetrics).roundToInt()
@@ -286,6 +287,16 @@ class MainActivity : Activity() {
         gRec.addView(box("ข้ามภาพซ้ำ (ตอนวิดีโอค้าง หรือสตอรี่ที่เป็นรูปนิ่ง)", Prefs.skipDuplicates(this)) { Prefs.setSkipDuplicates(this, it) }, gap(4f))
         gRec.addView(box("หยุดอัดวิดีโอเองเมื่อภาพนิ่ง 10 วิ (ไลฟ์จบ)", Prefs.videoAutoStop(this)) { Prefs.setVideoAutoStop(this, it) }, gap(4f))
 
+        // --- อัดไลฟ์ ---
+        val gLive = group(col, "อัดไลฟ์ TikTok", "แชร์ไลฟ์มาที่ FrameGrab แล้วอัดเบื้องหลัง")
+        gLive.addView(box("แสดง \"อัดไลฟ์ (FrameGrab)\" ในปุ่มแชร์", LiveShareActivity.isOn(this)) { LiveShareActivity.setOn(this, it) }, gap(4f))
+        gLive.addView(note("ในไลฟ์ TikTok กดแชร์ → เพิ่มเติม → อัดไลฟ์ (FrameGrab) ปิดจอหรือใช้แอปอื่นได้ หยุดที่แถบแจ้งเตือน ไฟล์อยู่ในแกลเลอรี Movies/FrameGrab"), gap(0f))
+        liveStopBtn = button("หยุดอัดไลฟ์", 0xFF9F1239.toInt()) { startService(Intent(this, LiveRecService::class.java).setAction(LiveRecService.ACTION_STOP)); ui.postDelayed({ refresh() }, 800) }
+        gLive.addView(liveStopBtn, gap(8f))
+        gLive.addView(button("ตั้งแบตเตอรี่เป็น \"ไม่จำกัด\" กันแอปถูกปิดตอนอัด", 0xFF2A2D3A.toInt()) {
+            try { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) } catch (e: Exception) { }
+        }, gap(8f))
+
         // --- ชื่อไฟล์ ---
         val gName = group(col, "ชื่อไฟล์", "ใส่ชื่อบัญชีในชื่อไฟล์")
         gName.addView(box("ใส่ชื่อบัญชีจากหน้าจอในชื่อไฟล์ (ปิด = FrameGrab-วันที่-เลขรัน)", Prefs.nameFromScreen(this)) {
@@ -326,6 +337,8 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         refresh()
+        // อัดไลฟ์ค้างไว้แล้วแอปถูกปิด → รวมไฟล์ที่เหลือให้
+        if (LiveRecService.hasLeftover(this)) LiveRecService.start(this, LiveRecService.ACTION_RECOVER)
         if (intent?.getBooleanExtra(EXTRA_RESHARE, false) == true) {
             intent.removeExtra(EXTRA_RESHARE)
             reshare()
@@ -345,6 +358,7 @@ class MainActivity : Activity() {
     }
 
     private fun refresh() {
+        liveStopBtn.visibility = if (LiveRecService.active) View.VISIBLE else View.GONE
         val crash = Crash.read(this)
         crashBox.visibility = if (crash != null) android.view.View.VISIBLE else android.view.View.GONE
         if (crash != null) crashBox.text = "⚠️ ครั้งก่อนแอปปิดเอง — แตะเพื่อคัดลอกรายละเอียด แล้ววางส่งให้ Claude\n\n" +

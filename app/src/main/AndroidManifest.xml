@@ -6,6 +6,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- อัดไลฟ์เบื้องหลัง: ดึงสตรีมจากเน็ต + ไม่ให้เครื่องหลับระหว่างอัด -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <!-- แถวคลิปล่าสุดในหน้าแรก (แตกเฟรมจากวิดีโอ) -->
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
@@ -50,6 +55,26 @@
                 <data android:mimeType="video/*" />
             </intent-filter>
         </activity>
+
+        <!-- อัดไลฟ์: แชร์ลิงก์ไลฟ์ TikTok → เริ่มอัดเบื้องหลังทันที -->
+        <activity
+            android:name=".LiveShareActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity="com.v2f.framegrab.live"
+            android:label="อัดไลฟ์ (FrameGrab)"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".LiveRecService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <activity
             android:name=".CropActivity"

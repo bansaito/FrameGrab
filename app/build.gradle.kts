@@ -11,10 +11,11 @@ android {
         applicationId = "com.v2f.framegrab"
         minSdk = 29
         targetSdk = 34
-        versionCode = 121
-        versionName = "9.19.4"
+        versionCode = 122
+        versionName = "9.20.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // ใส่เฉพาะไลบรารีของ ARM 64 บิต (S23 Ultra / Xiaomi 14T และมือถือรุ่นใหม่เกือบทั้งหมด) แอปจะเล็กลงมาก
-        ndk { abiFilters += "arm64-v8a" }
+        ndk { abiFilters += (findProperty("abi") as String? ?: "arm64-v8a") }   // -Pabi=x86_64 เฉพาะตอนทดสอบบน emulator
     }
 
     // ใช้กุญแจเซ็นชุดเดิมทุกครั้ง เพื่อให้ติดตั้งเวอร์ชันใหม่ทับของเดิมได้
@@ -28,7 +29,7 @@ android {
     }
 
     buildTypes {
-        debug { isMinifyEnabled = true; isShrinkResources = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro") }
+        debug { val min = !project.hasProperty("nomin"); isMinifyEnabled = min; isShrinkResources = min; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro") }
     }
 
     compileOptions {
@@ -43,4 +44,6 @@ dependencies {
     implementation("com.google.mlkit:text-recognition:16.0.1")
     // อ่านชื่อภาษาไทย (Tesseract) — ไฟล์ภาษา tha/eng ดาวน์โหลดตอน build (ดู .github/workflows/build.yml)
     implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
 }

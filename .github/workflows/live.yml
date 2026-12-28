@@ -1,0 +1,54 @@
+name: Live test build
+# ตัวทดลองอัดไลฟ์: แยก release ของตัวเอง (live-test) ไม่ทับ "FrameGrab ล่าสุด"
+on:
+  push:
+    branches: [live-rec]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 8.11.1 }
+      - name: Tesseract language data
+        run: |
+          mkdir -p app/src/main/assets/tessdata out
+          for l in tha eng; do curl -sSfL -o app/src/main/assets/tessdata/$l.traineddata https://github.com/tesseract-ocr/tessdata_fast/raw/main/$l.traineddata; done
+      - name: Build
+        run: |
+          set -o pipefail
+          gradle assembleDebug --no-daemon 2>&1 | tee out/build.log
+          cp app/build/outputs/apk/debug/app-debug.apk out/FrameGrab-live-test.apk
+      - name: Test streams
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          A=app/src/androidTest/assets; mkdir -p $A
+          S="-f lavfi -i sine=f=440:r=44100:d=6 -c:a aac -ac 2 -pix_fmt yuv420p -g 60"
+          ffmpeg -v error -f lavfi -i testsrc2=s=406x720:r=30:d=6 $S -c:v libx264 -bf 2 -b:v 1500k $A/a.flv
+          ffmpeg -v error -f lavfi -i testsrc2=s=640x360:r=30:d=6 $S -c:v libx264 -bf 0 $A/b.flv
+          ffmpeg -v error -f lavfi -i testsrc2=s=406x720:r=30:d=6 $S -c:v libx265 -x265-params log-level=error $A/h.flv
+          ls -la $A
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Emulator tests
+        id: t
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: bash .github/live-test.sh
+      - name: Publish test release
+        if: always()
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          echo "commit ${{ github.sha }} tests ${{ steps.t.outcome }}" > out/status.txt
+          gh release delete live-test --yes --cleanup-tag || true
+          sleep 3
+          gh release create live-test out/* --target ${{ github.sha }} --prerelease --title "FrameGrab ทดลองอัดไลฟ์" --notes "ตัวทดลอง (tests: ${{ steps.t.outcome }})"

@@ -1,0 +1,160 @@
+package com.v2f.framegrab
+
+import android.app.NotificationManager
+import android.content.ContentUris
+import android.content.Context
+import android.content.Intent
+import android.media.MediaExtractor
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.provider.MediaStore
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+
+/** ทดสอบอัดไลฟ์ด้วยสตรีมจำลอง (ไฟล์สร้างจาก ffmpeg ใน CI) */
+@RunWith(AndroidJUnit4::class)
+class LiveTest {
+    private val ins = InstrumentationRegistry.getInstrumentation()
+    private val c: Context get() = ins.targetContext
+    private fun asset(n: String): ByteArray = ins.context.assets.open(n).readBytes()
+    private fun file(n: String, cut: Double = 1.0): File { val b = asset(n); return File(c.cacheDir, "t_${System.nanoTime()}.flv").apply { writeBytes(b.copyOf((b.size * cut).toInt())) } }
+    private fun sh(cmd: String): String = android.os.ParcelFileDescriptor.AutoCloseInputStream(ins.uiAutomation.executeShellCommand(cmd)).readBytes().decodeToString()
+
+    @Before fun clean() {
+        LiveRecService.root(c).deleteRecursively()
+        sh("pm grant com.v2f.framegrab android.permission.POST_NOTIFICATIONS")
+    }
+
+    private class Info(val w: Int, val h: Int, val ms: Long, val tracks: List<String>, val v: Int, val a: Int, val keyFirst: Boolean)
+    private fun check(u: Uri): Info {
+        val r = MediaMetadataRetriever(); r.setDataSource(c, u)
+        val ms = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toLong()
+        val f = r.getFrameAtTime(ms * 500, MediaMetadataRetriever.OPTION_CLOSEST); assertNotNull("ถอดภาพกลางคลิปได้", f)
+        val e = MediaExtractor(); e.setDataSource(c, u, null)
+        val t = (0 until e.trackCount).map { e.getTrackFormat(it).getString("mime")!! }
+        val n = IntArray(e.trackCount); for (i in 0 until e.trackCount) e.selectTrack(i)
+        var key: Boolean? = null
+        while (e.sampleTrackIndex >= 0) { n[e.sampleTrackIndex]++; if (key == null && t[e.sampleTrackIndex].startsWith("video")) key = e.sampleFlags and 1 != 0; e.advance() }
+        e.release(); r.release()
+        val vi = t.indexOfFirst { it.startsWith("video") }; val ai = t.indexOfFirst { it.startsWith("audio") }
+        return Info(f!!.width, f.height, ms, t, n[vi], if (ai >= 0) n[ai] else 0, key == true)
+    }
+
+    @Test fun h264_twoConnections_oneFile() {
+        val out = LiveMux(c, "tester").run(listOf(file("a.flv"), file("a.flv")))
+        assertEquals(1, out.size)
+        val i = check(out[0].uri)
+        println("h264 ${i.w}x${i.h} ${i.ms}ms ${i.tracks} v=${i.v} a=${i.a}")
+        assertEquals(listOf("video/avc", "audio/mp4a-latm"), i.tracks)
+        assertEquals(406, i.w); assertEquals(720, i.h); assertTrue("ยาว ${i.ms}", i.ms in 11_500..12_800); assertEquals(360, i.v); assertTrue(i.a > 400); assertTrue(i.keyFirst)
+    }
+    @Test fun hevc() {
+        val i = check(LiveMux(c, null).run(listOf(file("h.flv")))[0].uri)
+        assertEquals("video/hevc", i.tracks[0]); assertEquals(406, i.w); assertEquals(720, i.h); assertTrue(i.ms in 5_500..6_500)
+    }
+    @Test fun sizeChange_newFile() {
+        val out = LiveMux(c, "t").run(listOf(file("a.flv"), file("b.flv")))
+        assertEquals(2, out.size); assertEquals(406, check(out[0].uri).w); assertEquals(640, check(out[1].uri).w)
+    }
+    @Test fun truncated() {
+        val i = check(LiveMux(c, "t").run(listOf(file("a.flv", 0.55), file("a.flv")))[0].uri)
+        assertTrue("ยาว ${i.ms}", i.ms in 7_000..11_000)
+    }
+
+    // ---------- ทั้งเส้นทาง: แชร์ลิงก์ → หาไลฟ์ → อัดเบื้องหลัง ปิดจอ → หลุดแล้วต่อใหม่ → หยุด → MP4 ----------
+    /** ปล่อยข้อมูลช้า ๆ แบบไลฟ์จริง แล้วค้างรอ (หรือหลุด) */
+    private class Slow(private val b: ByteArray, private val secs: Double, private val drop: Boolean) : InputStream() {
+        private var o = 0; private val t0 = System.currentTimeMillis(); @Volatile var closed = false
+        override fun read(): Int = throw UnsupportedOperationException()
+        override fun read(d: ByteArray, off: Int, len: Int): Int {
+            while (true) {
+                if (closed) throw IOException("closed")
+                val can = minOf(b.size, (b.size * (System.currentTimeMillis() - t0) / 1000.0 / secs).toInt()) - o
+                if (can > 0) { val n = minOf(can, len); System.arraycopy(b, o, d, off, n); o += n; return n }
+                if (o >= b.size && drop) throw IOException("reset")
+                Thread.sleep(20)
+            }
+        }
+    }
+    private var opened = 0
+    private var ended = false
+    private fun fake(u: String): TikTokLive.Res {
+        fun str(s: String) = TikTokLive.Res(200, null, ByteArrayInputStream(s.toByteArray())) {}
+        return when {
+            u.startsWith("https://vt.tiktok.com/") -> TikTokLive.Res(301, "https://www.tiktok.com/@Some.User/live?x=1", ByteArrayInputStream(ByteArray(0))) {}
+            "/api-live/user/room" in u -> {
+                assertTrue(u.contains("uniqueId=some.user"))
+                val inner = """{"data":{"hd":{"main":{"flv":"https://pull.test/hd.flv"}},"origin":{"main":{"flv":"https://pull.test/bad.flv"}}}}"""
+                str(org.json.JSONObject().put("data", org.json.JSONObject().put("user", org.json.JSONObject().put("roomId", "7123456789012345678"))
+                    .put("liveRoom", org.json.JSONObject().put("status", if (ended) 4 else 2).put("streamData", org.json.JSONObject().put("pull_data", org.json.JSONObject().put("stream_data", inner))))).toString())
+            }
+            u.endsWith("bad.flv") -> TikTokLive.Res(403, null, ByteArrayInputStream(ByteArray(0))) {}
+            u.endsWith("hd.flv") -> { opened++; val s = Slow(asset("a.flv"), 6.0, drop = opened == 1); TikTokLive.Res(200, null, s) { s.closed = true } }
+            else -> TikTokLive.Res(404, null, ByteArrayInputStream(ByteArray(0))) {}
+        }
+    }
+    private fun wait(what: String, sec: Int, f: () -> Boolean) { val t = System.currentTimeMillis(); while (!f()) { if (System.currentTimeMillis() - t > sec * 1000) fail("รอ $what นานเกิน ($sec วิ) err=${LiveRecService.lastError}"); Thread.sleep(100) } }
+    private fun share(text: String) = c.startActivity(Intent(Intent.ACTION_SEND).setClassName(c, "com.v2f.framegrab.LiveShareActivity").setType("text/plain").putExtra(Intent.EXTRA_TEXT, text).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    private fun notes() = c.getSystemService(NotificationManager::class.java).activeNotifications.map { it.notification.extras.getString("android.title") + " | " + it.notification.extras.getString("android.text") }
+
+    @Test fun endToEnd_background_screenOff_reconnect_stop() {
+        TikTokLive.open = ::fake
+        share("ดูไลฟ์ของ Some User https://vt.tiktok.com/ZSabc123/ บน TikTok")
+        wait("เริ่มอัด", 20) { LiveRecService.active && opened >= 1 }
+        sh("input keyevent KEYCODE_HOME"); Thread.sleep(500); sh("input keyevent KEYCODE_SLEEP")
+        wait("ต่อใหม่หลังหลุด", 40) { opened >= 2 }
+        Thread.sleep(5000)
+        println("notes(rec): ${notes()}")
+        assertTrue(notes().any { it.startsWith("กำลังอัดไลฟ์ @") })
+        c.startService(Intent(c, LiveRecService::class.java).setAction(LiveRecService.ACTION_STOP))
+        wait("รวมไฟล์", 30) { !LiveRecService.active }
+        sh("input keyevent KEYCODE_WAKEUP"); sh("wm dismiss-keyguard")
+        val out = LiveRecService.lastResult; assertNotNull(LiveRecService.lastError, out)
+        val i = check(out!![0].uri)
+        println("e2e ${i.w}x${i.h} ${i.ms}ms v=${i.v} a=${i.a} notes=${notes()}")
+        assertTrue("ยาว ${i.ms}", i.ms in 9_000..12_800)
+        assertTrue(notes().any { it.startsWith("อัดไลฟ์เสร็จ") })
+        assertFalse(LiveRecService.hasLeftover(c))
+        val name = c.contentResolver.query(out[0].uri, arrayOf(MediaStore.Video.Media.DISPLAY_NAME), null, null, null)!!.use { it.moveToFirst(); it.getString(0) }
+        println("name $name"); assertTrue(name.contains("ome.") || name.contains("ome_") || name.contains("ome"))
+        // ไฟล์เปิดในหน้าแตกเฟรมได้ ไม่แตกเองทันที
+        ins.startActivitySync(Intent(c, VideoFramesActivity::class.java).setAction(Intent.ACTION_VIEW).setData(out[0].uri).putExtra(VideoFramesActivity.EXTRA_WAIT, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        Thread.sleep(2500); shot("frames")
+    }
+    @Test fun liveEnds_byItself() {
+        TikTokLive.open = ::fake
+        LiveRecService.start(c, LiveRecService.ACTION_START, "https://www.tiktok.com/@some.user/live")
+        wait("เริ่มอัด", 20) { opened >= 1 }; ended = true
+        wait("จบเอง", 40) { !LiveRecService.active }
+        assertNotNull(LiveRecService.lastError, LiveRecService.lastResult)
+    }
+    @Test fun killed_thenRecover() {
+        val d = File(LiveRecService.root(c), "1").apply { mkdirs() }
+        File(d, "owner.txt").writeText("lost"); File(d, "0000.flv").writeBytes(asset("a.flv").let { it.copyOf(it.size * 8 / 10) })
+        assertTrue(LiveRecService.hasLeftover(c))
+        LiveRecService.start(c, LiveRecService.ACTION_RECOVER)
+        wait("กู้ไฟล์", 30) { LiveRecService.lastResult != null && !LiveRecService.active }
+        assertFalse(LiveRecService.hasLeftover(c)); assertTrue(check(LiveRecService.lastResult!![0].uri).ms > 3000)
+    }
+    @Test fun links() {
+        TikTokLive.open = ::fake
+        fun err(s: String) = try { TikTokLive.resolve(s); "ok" } catch (e: TikTokLive.Fail) { e.message!! }
+        assertEquals("ok", err("https://www.tiktok.com/@some.user/live"))
+        assertEquals("ลิงก์นี้เป็นคลิป ไม่ใช่ไลฟ์", err("https://www.tiktok.com/@some.user/video/7123456789012345678"))
+        assertEquals("ตอนนี้อัดได้เฉพาะไลฟ์ TikTok", err("https://www.instagram.com/x/live"))
+        ended = true; assertEquals("@some.user ไม่ได้ไลฟ์อยู่", err("https://www.tiktok.com/@some.user/live"))
+    }
+    @Test fun shareToggle_and_screens() {
+        assertTrue(LiveShareActivity.isOn(c)); LiveShareActivity.setOn(c, false); assertFalse(LiveShareActivity.isOn(c)); LiveShareActivity.setOn(c, true); assertTrue(LiveShareActivity.isOn(c))
+        ins.startActivitySync(Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); Thread.sleep(1500); shot("main")
+    }
+    private fun shot(n: String) { sh("mkdir -p /sdcard/Download/shots"); sh("screencap -p /sdcard/Download/shots/$n.png") }
+}

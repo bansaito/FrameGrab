@@ -61,6 +61,8 @@ class VideoFramesActivity : Activity() {
 
     companion object {
         private const val REQ_PICK = 7
+        /** คลิปยาว (อัดไลฟ์): เปิดให้เลือกเฟรม/ช่วงเอง ไม่แตกทั้งคลิปทันที */
+        const val EXTRA_WAIT = "wait"
         private val INTERVALS = doubleArrayOf(0.1, 0.2, 0.5, 1.0, 2.0)
     }
 
@@ -159,7 +161,7 @@ class VideoFramesActivity : Activity() {
                     setEnabledUi(true)
                     show(0, rough = false)
                     // เลือกวิดีโอแล้วแตกทั้งคลิปทันที (ใช้ช่วงเวลาที่ตั้งไว้ล่าสุด) — หน้านี้ยังเลือกเฟรมเองต่อได้หลังกลับมา
-                    extractAll()
+                    if (!intent.getBooleanExtra(EXTRA_WAIT, false)) extractAll()
                 }
             } catch (e: Exception) {
                 main.post { toast("เปิดวิดีโอนี้ไม่ได้: ${e.message ?: ""}"); finish() }
