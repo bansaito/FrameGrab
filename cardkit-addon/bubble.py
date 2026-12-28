@@ -288,6 +288,33 @@ def _chip(text, bg="#374151", hover="#4B5563", tip=None):
     return b
 
 
+def _opt(key):
+    from .mqa import on
+    return on(key)
+
+
+class _CupRing(QWidget):
+    """☕ วงแหวนหดลงตามเวลาพักที่เหลือ (อยู่ข้างชิป ☕ m:ss) · ไม่ได้พัก = ซ่อน"""
+
+    def __init__(self):
+        super().__init__()
+        self.setFixedSize(18, 18)
+        self.frac = 0.0
+        self.hide()
+
+    def paintEvent(self, _ev):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(2, 2, 14, 14)
+        p.setPen(QPen(QColor(255, 255, 255, 30), 2.5))
+        p.drawEllipse(r)
+        pen = QPen(QColor("#FBBF24"), 2.5)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        p.setPen(pen)
+        p.drawArc(r, 90 * 16, int(-360 * 16 * max(0.0, min(1.0, self.frac))))
+        p.end()
+
+
 class _HoverRow(QWidget):
     """แถวพรีเซ็ต: เมาส์เข้า = ชัด · ออก = จาง"""
 
@@ -457,6 +484,9 @@ class Menu(QFrame):
         self._cup_timer = QTimer(self)                  # นับถอยหลังทุกวินาที เช่น ☕ 9:45
         self._cup_timer.timeout.connect(self._update_cup)
         self._cup_timer.start(1000)
+        if _opt("coffee_ring"):
+            self._cup_ring = _CupRing()
+            bottom.addWidget(self._cup_ring)
         bottom.addWidget(cup)
         bottom.addWidget(allb)
         bottom.addWidget(gear)
@@ -485,6 +515,12 @@ class Menu(QFrame):
             left = 0
         cup = self._cup
         cup.setText(f"☕ {left // 60}:{left % 60:02d}" if left else "☕")
+        ring = getattr(self, "_cup_ring", None)
+        if ring is not None:
+            ring.setVisible(bool(left))
+            if left:
+                ring.frac = left / max(left, AS.paused_total())
+                ring.update()
         paused = bool(left)
         if paused != self._cup_paused:                 # เปลี่ยนสีเฉพาะตอนสถานะเปลี่ยน
             self._cup_paused = paused
@@ -509,6 +545,8 @@ class Menu(QFrame):
             self._rst.click()
         elif SC.match(ev, "study") and mw.state == "deckBrowser":
             self._study(self.g["name"])                 # ท่องชุดหลัก (ชุดที่แสดงอยู่)
+        elif SC.match(ev, "coffee") and _opt("coffee_key"):
+            self._toggle_pause()                        # P = พัก 10 นาที / เลิกพัก
         elif SC.match(ev, "menu"):
             self.close()                                # ปุ่มเปิดเมนูอีกครั้ง = ปิด
         elif SC.match(ev, "preset") and getattr(self, "_preset_chips", None) is not None \
@@ -777,6 +815,25 @@ def _on_g():
     _bubble.toggle_menu()
 
 
+def _on_coffee():
+    """P = พัก 10 นาที (เปิดเมนูให้เห็น ☕ นับถอยหลัง) · พักอยู่แล้ว = เลิกพัก"""
+    from . import autostart as AS
+    if AS.paused_left():
+        AS.resume(quiet=True)
+    else:
+        AS.pause(10, quiet=True)
+        if _bubble is not None and _should_show() and not _bubble.menu_open():
+            _bubble._fade.stop()
+            _bubble._set_opacity(1.0)
+            _bubble.tuck(False, animate=False)
+            _bubble.toggle_menu()
+    if _bubble is not None and _bubble.menu_open():
+        try:
+            _bubble.menu._update_cup()
+        except Exception:
+            pass
+
+
 def _on_shift_g():
     """Shift+G = อีก 1 รอบ ของชุดหลักทันที (ไม่ต้องเปิดเมนู)"""
     if not _should_show() or _bubble is None:
@@ -811,8 +868,14 @@ def _setup_g_shortcut(rebuild=False):
         def _auto_toggle():
             from . import autostart as AS
             AS.toggle()
-        for cmd, fn in (("menu", _on_g), ("plus_now", _on_shift_g), ("auto_toggle", _auto_toggle)):
+        cmds = [("menu", _on_g), ("plus_now", _on_shift_g), ("auto_toggle", _auto_toggle)]
+        if _opt("coffee_key"):
+            cmds.append(("coffee", _on_coffee))
+        taken = set(SC.get("coffee")) if _opt("coffee_key") else set()
+        for cmd, fn in cmds:
             for key in SC.get(cmd):
+                if cmd == "auto_toggle" and key in taken:
+                    continue                             # ปุ่มเดียวกับ ☕ → ให้ ☕ ก่อน
                 q = QShortcut(QKeySequence(key), mw)
                 q.activated.connect(fn)
                 _qs.append(q)

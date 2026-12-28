@@ -157,6 +157,7 @@ def _log(reason):
 def pause(minutes, quiet=False):
     c = cfg()
     c["auto_pause_until"] = time.time() + minutes * 60
+    c["auto_pause_total"] = minutes * 60
     mw.addonManager.writeConfig(ADDON, c)
     if _auto is not None:
         _auto.reset()
@@ -172,6 +173,13 @@ def resume(quiet=False):
         _auto.reset()
     if not quiet:
         tooltip("เลิกพักแล้ว", period=1200)
+
+
+def paused_total():
+    try:
+        return max(1, int(cfg().get("auto_pause_total", 600)))
+    except (TypeError, ValueError):
+        return 600
 
 
 def paused_left():

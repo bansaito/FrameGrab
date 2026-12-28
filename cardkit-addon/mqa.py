@@ -47,7 +47,7 @@ KEYS = {"inline": "mqa_inline", "inline_stealth": "mqa_inline_stealth",
         "next_marker": "next_question_marker", "next_fade": "next_marker_fade",
         "next_scroll": "next_question_scroll", "due_dialog": "set_due_easy_dialog", "due_thai_digits": "set_due_thai_digits",
         "decks_hover_hide": "decks_hover_hide", "decks_keep_unhidden": "decks_keep_unhidden_empty",
-        "plus_hint": "plus_hint", "step_presets": "step_presets", "reset_preset": "reset_by_preset",
+        "plus_hint": "plus_hint", "step_presets": "step_presets", "coffee_key": "coffee_p_key", "coffee_ring": "coffee_ring", "reset_preset": "reset_by_preset",
         "auto_ind_row": "auto_ind_row", "auto_ind_bar": "auto_ind_bar", "auto_ind_bubble": "auto_ind_bubble",
         "auto_ind_toolbar": "auto_ind_toolbar", "auto_ind_pill": "auto_ind_pill"}
 
@@ -71,7 +71,7 @@ DEFAULT_ON = {"inline", "inline_stealth", "inline_hidebtn", "inline_accordion",
               "deck_tree", "mac_menubar_fix", "mac_emoji_fix", "deck_scroll", "word_split",
               "decks_hide_empty", "decks_hover_hide", "auto_start", "auto_next", "wrong_move", "move_gap", "web_search", "add_alt_enter", "csv_last_deck", "exam_clean", "row_drag", "row_menu", "row_bksp", "shared_prompt",
               "decks_keep_round", "due_button", "auto_ignore_move", "find_replace", "next_marker",
-              "next_fade", "next_scroll", "due_dialog", "due_thai_digits", "decks_keep_unhidden", "auto_ind_bar", "auto_ind_row", "plus_hint", "step_presets", "reset_preset"}
+              "next_fade", "next_scroll", "due_dialog", "due_thai_digits", "decks_keep_unhidden", "auto_ind_bar", "auto_ind_row", "plus_hint", "step_presets", "reset_preset", "coffee_key", "coffee_ring"}
 
 
 def on(feature):
@@ -1022,6 +1022,10 @@ OPTIONS = [
      "· ไม่นับตอน sync หรือมีหน้าต่างอื่นอยู่ข้างหน้า", None),
     ("step_presets", "ปุ่มลอย: พรีเซ็ตเพิ่มครั้งละ (1·1·1 / 2·1·1)",
      "ตัวเลขจาง ๆ ใต้ปุ่ม ➕ อีก 1 รอบ · คลิก = สลับ · T = วนสลับ · คลิกขวา = เก็บค่าตอนนี้ / ลบ", None),
+    ("coffee_key", "☕ กด P = พัก 10 นาที",
+     "หน้า Decks / หน้า deck / ในเมนูปุ่มลอย · กด P อีกครั้ง = เลิกพัก · เปิด/ปิดเข้าท่องเอง ย้ายไป Shift+P", None),
+    ("coffee_ring", "☕ วงแหวนนับถอยหลังข้างชิปกาแฟ",
+     "วงแหวนสีเหลืองหดลงตามเวลาพักที่เหลือ", None),
     ("reset_preset", "↺ เริ่มใหม่ตามพรีเซ็ตที่ใช้อยู่",
      "ใช้ 1·1·1 อยู่ → เริ่มใหม่ = 1·1·1 · ใช้ 2·1·1 → 2·1·1 · ไม่ตรงพรีเซ็ตไหน = ใช้ช่อง เริ่ม", "step_presets"),
     ("plus_hint", "ชี้ปุ่ม ➕ อีก 1 รอบ (ล่างหน้า deck) = โชว์ปุ่มลัดจาง ๆ",
@@ -1238,7 +1242,7 @@ GROUPS = [
                        "next_marker", "next_fade", "next_scroll", "wrong_move", "move_gap", "choice_noframe", "exam_clean", "compact_answer", "split_tool", "word_split"]),
     ("✏️ ทบทวน / แก้ไข", ["keep_scroll", "edit_here", "deck_tree", "due_button", "due_dialog", "due_thai_digits", "find_replace"]),
     (CTX_GROUP, ["web_search", "row_drag", "row_menu", "row_bksp", "shared_prompt"]),
-    ("🗂 หน้า Decks", ["decks_hide_empty", "decks_keep_unhidden", "decks_keep_round", "decks_hover_hide", "decks_rounds_only", "deck_scroll", "plus_hint", "step_presets", "reset_preset",
+    ("🗂 หน้า Decks", ["decks_hide_empty", "decks_keep_unhidden", "decks_keep_round", "decks_hover_hide", "decks_rounds_only", "deck_scroll", "plus_hint", "step_presets", "reset_preset", "coffee_key", "coffee_ring",
                       "auto_start", "auto_ind_row", "auto_ind_bar", "auto_ind_bubble", "auto_ind_toolbar", "auto_ind_pill",
                       "auto_ignore_move", "auto_next"]),
     ("🖱 เมาส์ / แป้นพิมพ์", ["mouse_back", "mouse_mid_quote", "shift_quote", "hover_open", "add_alt_enter", "csv_last_deck"]),
