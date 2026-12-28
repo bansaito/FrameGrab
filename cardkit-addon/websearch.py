@@ -380,6 +380,15 @@ class ActionsDialog(QDialog):
         self.share_solo.toggled.connect(lambda v: self._paint_share())
         self.share_solo.hide()
         head.addWidget(self.share_solo)
+        self.share_x = QPushButton("✕")                  # ปิดโหมดแก้คำซ้ำ (จาง ๆ)
+        self.share_x.setFlat(True)
+        self.share_x.setFixedWidth(22)
+        self.share_x.setToolTip("ปิดโหมดแก้คำซ้ำ · แก้แค่แถวนี้ต่อ (Esc ก็ได้)")
+        self.share_x.setStyleSheet("QPushButton{color:rgba(156,163,175,0.45); font-size:12px; border:none;"
+                                   " background:transparent;} QPushButton:hover{color:#E5E7EB;}")
+        self.share_x.clicked.connect(self._share_off)
+        self.share_x.hide()
+        head.addWidget(self.share_x)
         self._sh = None
         head.addStretch(1)
         pst = QPushButton("📋 วาง")
@@ -391,6 +400,10 @@ class ActionsDialog(QDialog):
         self.pe.setPlaceholderText("เช่น สร้างภาพประกอบเรื่องข้างบนนี้ ให้จำง่าย\n(จะต่อท้ายข้อความที่คลุมดำให้เอง)")
         self.pe.textChanged.connect(self._pe_changed)
         self.pe.selectionChanged.connect(self._sel_changed)
+        from aqt.qt import QShortcut, QKeySequence, Qt as _Qt
+        _esc = QShortcut(QKeySequence("Escape"), self.pe)
+        _esc.setContext(_Qt.ShortcutContext.WidgetShortcut)
+        _esc.activated.connect(lambda: self._share_off() if self._sh else self.close())
         lay.addWidget(self.pe, 2)
         self._loading = False
         self._ready = False
@@ -554,6 +567,14 @@ class ActionsDialog(QDialog):
                                    if live else "แก้เฉพาะแถวนี้")
         self.share_lbl.setVisible(bool(sh))
         self.share_solo.setVisible(bool(sh))
+        self.share_x.setVisible(bool(sh))
+
+    def _share_off(self):
+        self._sh = None
+        c = self.pe.textCursor()
+        c.clearSelection()
+        self.pe.setTextCursor(c)
+        self._paint_share()
 
     def _share_apply(self, new):
         sh = self._sh
@@ -581,6 +602,7 @@ class ActionsDialog(QDialog):
         if hasattr(self, "share_lbl"):
             self.share_lbl.hide()
             self.share_solo.hide()
+            self.share_x.hide()
         self._loading = True
         it = self.t.item(r, 3) if r >= 0 else None
         self.pe.setEnabled(it is not None)
