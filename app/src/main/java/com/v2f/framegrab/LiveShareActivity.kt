@@ -33,7 +33,8 @@ class LiveShareActivity : Activity() {
         val t = intent.getStringExtra(Intent.EXTRA_TEXT)
         val msg = when {
             TikTokLive.linkIn(t) == null -> "ตอนนี้อัดได้เฉพาะไลฟ์ TikTok"
-            LiveRecService.active -> "กำลังอัดไลฟ์อื่นอยู่ หยุดก่อนแล้วแชร์ใหม่"
+            LiveRecService.recording >= LiveRecService.MAX -> "อัดครบ ${LiveRecService.MAX} ห้องแล้ว หยุดสักห้องก่อน"
+            LiveRecService.recording > 0 && !Prefs.liveMulti(this) -> "กำลังอัดไลฟ์อื่นอยู่ หยุดก่อนแล้วแชร์ใหม่"
             else -> { LiveRecService.start(this, LiveRecService.ACTION_START, t); "เริ่มอัดไลฟ์ หยุดได้ที่แถบแจ้งเตือน" }
         }
         Toast.makeText(this, msg, Toast.LENGTH_LONG).show()

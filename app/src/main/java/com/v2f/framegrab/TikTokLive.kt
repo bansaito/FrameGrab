@@ -9,7 +9,19 @@ import java.net.URL
 
 /** หาลิงก์สตรีมของไลฟ์ TikTok สาธารณะจากลิงก์ที่แชร์มา (ไม่ใช้บัญชี ไม่ข้ามการจำกัดใด ๆ) */
 object TikTokLive {
-    class Live(val user: String?, val urls: List<String>)
+    class Stream(val tier: Int, val url: String)
+    /** ความคมที่ไลฟ์นี้มีจริง */
+    class Live(val user: String?, val streams: List<Stream>) {
+        private val tiers = streams.map { it.tier }.distinct().sorted()
+        /** 0 คมสุด · 1 กลาง · 2 ประหยัด — เฉพาะที่มีให้เลือกจริง */
+        val levels: List<Int> = when (tiers.size) { 0, 1 -> listOf(0); 2 -> listOf(0, 2); else -> listOf(0, 1, 2) }
+        /** ลำดับลิงก์ที่จะลอง: ความคมที่เลือกก่อน แล้วไล่ลง แล้วค่อยไล่ขึ้น */
+        fun urls(level: Int): List<String> {
+            val want = when { level <= 0 || tiers.size < 2 -> tiers.first(); level == 2 -> tiers.last(); tiers.size == 2 -> tiers.first()
+                HD in tiers.drop(1).dropLast(1) -> HD; else -> tiers[tiers.size / 2] }
+            return (streams.filter { it.tier >= want }.sortedBy { it.tier } + streams.filter { it.tier < want }.sortedByDescending { it.tier }).map { it.url }.distinct()
+        }
+    }
     class Fail(msg: String, val ended: Boolean = false, val retry: Boolean = false) : Exception(msg)
 
     class Res(val code: Int, val location: String?, val body: InputStream, private val close: () -> Unit) { fun close() = close.invoke() }
@@ -17,8 +29,9 @@ object TikTokLive {
     @Volatile var open: (String) -> Res = ::http
 
     private const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
-    private val QUALITY = listOf("origin", "uhd_60", "uhd", "hd_60", "hd", "sd", "ld")
-    private val LEGACY = listOf("FULL_HD1", "HD1", "SD2", "SD1")
+    private const val HD = 2
+    private val QUALITY = listOf("origin" to 0, "uhd_60" to 1, "uhd" to 1, "hd_60" to HD, "hd" to HD, "sd" to 3, "ld" to 4)
+    private val LEGACY = listOf("FULL_HD1" to 1, "HD1" to HD, "SD2" to 3, "SD1" to 4)
 
     private fun http(u: String): Res {
         if (CookieHandler.getDefault() == null) CookieHandler.setDefault(CookieManager())
@@ -85,7 +98,7 @@ object TikTokLive {
                 val lr = j.optJSONObject("liveRoom") ?: continue
                 if (lr.optInt("status") == 4) throw Fail("@$user ไม่ได้ไลฟ์อยู่", ended = true)
                 val urls = streams(lr.optJSONObject("streamData")) + streams(lr.optJSONObject("hevcStreamData"))
-                if (urls.isNotEmpty()) return Live(user, urls.distinct())
+                if (urls.isNotEmpty()) return Live(user, urls)
             }
         }
         if (room != null) {
@@ -96,8 +109,8 @@ object TikTokLive {
             if (d != null && d.optInt("status") == 4) throw Fail("ไลฟ์จบแล้ว", ended = true)
             val su = d?.optJSONObject("stream_url")
             if (su != null) {
-                val urls = streams(su.optJSONObject("live_core_sdk_data")) + (su.optJSONObject("flv_pull_url")?.let { f -> LEGACY.mapNotNull { k -> f.optString(k).takeIf { it.startsWith("http") } } } ?: emptyList())
-                if (urls.isNotEmpty()) return Live(user ?: d.optJSONObject("owner")?.optString("display_id")?.takeIf { it.isNotEmpty() }, urls.distinct())
+                val urls = streams(su.optJSONObject("live_core_sdk_data")) + (su.optJSONObject("flv_pull_url")?.let { f -> LEGACY.mapNotNull { (k, t) -> f.optString(k).takeIf { it.startsWith("http") }?.let { Stream(t, it) } } } ?: emptyList())
+                if (urls.isNotEmpty()) return Live(user ?: d.optJSONObject("owner")?.optString("display_id")?.takeIf { it.isNotEmpty() }, urls)
             }
         }
         if (blocked) throw Fail("TikTok ไม่ยอมให้ข้อมูลไลฟ์นี้", retry = true)
@@ -110,10 +123,10 @@ object TikTokLive {
     }
 
     /** { pull_data: { stream_data: "json" } } → ลิงก์ FLV คมสุดก่อน */
-    private fun streams(o: JSONObject?): List<String> {
+    private fun streams(o: JSONObject?): List<Stream> {
         val s = o?.optJSONObject("pull_data")?.optString("stream_data").orEmpty()
         if (s.isEmpty()) return emptyList()
         val d = try { JSONObject(s).optJSONObject("data") } catch (e: Exception) { null } ?: return emptyList()
-        return QUALITY.mapNotNull { q -> d.optJSONObject(q)?.optJSONObject("main")?.optString("flv")?.takeIf { it.startsWith("http") } }
+        return QUALITY.mapNotNull { (q, t) -> d.optJSONObject(q)?.optJSONObject("main")?.optString("flv")?.takeIf { it.startsWith("http") }?.let { Stream(t, it) } }
     }
 }

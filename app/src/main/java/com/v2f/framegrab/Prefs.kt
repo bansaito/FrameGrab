@@ -136,4 +136,13 @@ object Prefs {
 
     fun intervalLabel(v: Float): String = if (v == 1f) "1" else v.toString()
     fun maxLabel(v: Int): String = if (v == 0) "ไม่จำกัด" else "$v วิ"
+
+    // อัดไลฟ์
+    val LIVE_LEVELS = listOf("คมสุด", "กลาง", "ประหยัด")
+    fun liveLevel(c: Context) = sp(c).getInt("live_level", 0).coerceIn(0, 2)
+    fun setLiveLevel(c: Context, v: Int) = sp(c).edit().putInt("live_level", v).apply()
+    fun liveThumb(c: Context) = sp(c).getBoolean("live_thumb", true)
+    fun setLiveThumb(c: Context, v: Boolean) = sp(c).edit().putBoolean("live_thumb", v).apply()
+    fun liveMulti(c: Context) = sp(c).getBoolean("live_multi", true)
+    fun setLiveMulti(c: Context, v: Boolean) = sp(c).edit().putBoolean("live_multi", v).apply()
 }

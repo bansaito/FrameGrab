@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="live_text">#F1F3F6</color><color name="live_sub">#A9B0BC</color><color name="live_chip">#3A3E48</color><color name="live_line">#33A9B0BC</color>
+</resources>

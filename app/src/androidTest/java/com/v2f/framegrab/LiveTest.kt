@@ -144,6 +144,78 @@ class LiveTest {
         wait("กู้ไฟล์", 30) { LiveRecService.lastResult != null && !LiveRecService.active }
         assertFalse(LiveRecService.hasLeftover(c)); assertTrue(check(LiveRecService.lastResult!![0].uri).ms > 3000)
     }
+    // ---------- หลายห้อง + เปลี่ยนคุณภาพ + กดจากแถบแจ้งเตือนจริง ----------
+    /** ทุกห้อง: origin/hd = a.flv (406x720), sd/ld = b.flv (640x360) */
+    private fun many(u: String): TikTokLive.Res {
+        fun flv(n: String) = Slow(asset(n), 25.0, false).let { s -> TikTokLive.Res(200, null, s) { s.closed = true } }
+        return when {
+            "/api-live/user/room" in u -> {
+                val inner = """{"data":{"origin":{"main":{"flv":"https://p.test/a.flv"}},"hd":{"main":{"flv":"https://p.test/a.flv?hd"}},"sd":{"main":{"flv":"https://p.test/b.flv"}},"ld":{"main":{"flv":"https://p.test/b.flv?ld"}}}}"""
+                val j = org.json.JSONObject().put("data", org.json.JSONObject().put("liveRoom", org.json.JSONObject().put("status", 2).put("streamData", org.json.JSONObject().put("pull_data", org.json.JSONObject().put("stream_data", inner)))))
+                TikTokLive.Res(200, null, ByteArrayInputStream(j.toString().toByteArray())) {}
+            }
+            "a.flv" in u -> flv("a.flv")
+            "b.flv" in u -> flv("b.flv")
+            else -> TikTokLive.Res(404, null, ByteArrayInputStream(ByteArray(0))) {}
+        }
+    }
+    private fun nodes(): List<android.view.accessibility.AccessibilityNodeInfo> {
+        val out = ArrayList<android.view.accessibility.AccessibilityNodeInfo>()
+        fun walk(n: android.view.accessibility.AccessibilityNodeInfo?) { if (n == null) return; out.add(n); for (i in 0 until n.childCount) walk(n.getChild(i)) }
+        ins.uiAutomation.windows.forEach { walk(it.root) }
+        return out
+    }
+    private fun texts() = nodes().mapNotNull { (it.text ?: it.contentDescription)?.toString() }
+    private fun tap(what: String, nth: Int = 0) {
+        val l = nodes().filter { (it.text ?: it.contentDescription)?.toString()?.contains(what) == true }
+        assertTrue("ไม่เจอ '$what' ใน ${texts()}", l.size > nth)
+        val r = android.graphics.Rect(); l[nth].getBoundsInScreen(r)
+        println("tap $what $r"); sh("input tap ${minOf(r.centerX(), r.left + 60)} ${r.centerY()}"); Thread.sleep(1200)
+    }
+    private fun go(n: String) = LiveRecService.start(c, LiveRecService.ACTION_START, "https://www.tiktok.com/@$n/live")
+
+    @Test fun manyRooms_fromShade() {
+        ins.uiAutomation.serviceInfo = ins.uiAutomation.serviceInfo.apply { flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS }
+        c.getSystemService(NotificationManager::class.java).cancelAll()
+        TikTokLive.open = ::many
+        sh("input keyevent KEYCODE_WAKEUP"); sh("wm dismiss-keyguard"); sh("input keyevent KEYCODE_HOME")
+        go("room.one"); wait("ห้อง 1", 15) { LiveRecService.state().any { "thumb=true" in it } }
+        sh("cmd statusbar expand-notifications"); Thread.sleep(2500); shot("note1")
+        go("room.two"); go("room.three"); wait("3 ห้อง", 20) { LiveRecService.state().count { "thumb=true" in it } == 3 }
+        go("room.four"); Thread.sleep(1500); assertEquals("เกิน 3 ไม่รับ", 3, LiveRecService.recording)
+        println("state ${LiveRecService.state()}"); println("notes ${notes()}")
+        Thread.sleep(6000); shot("note3"); println("shade ${texts()}")
+        for (t in listOf("กำลังอัด 3 ไลฟ์", "@room.one", "@room.two", "@room.three", "หยุดทั้งหมด", "สัญญาณปกติ")) assertTrue("ต้องเห็น $t", texts().any { t in it })
+        // แตะตัวเลขความชัดของห้องที่สอง → เลือกประหยัด
+        tap("406p", 1); shot("note_pick"); assertTrue(texts().containsAll(listOf("คมสุด", "กลาง", "ประหยัด")))
+        tap("ประหยัด"); wait("เปลี่ยนคุณภาพ", 15) { LiveRecService.state().any { "room.two|360|2" in it } }
+        Thread.sleep(2500); shot("note_after")
+        sh("cmd uimode night yes"); Thread.sleep(3000); shot("note_dark"); sh("cmd uimode night no"); Thread.sleep(2000)
+        // หยุดห้องแรกห้องเดียว
+        tap("หยุดห้องนี้", 0); wait("เหลือ 2", 30) { LiveRecService.roomIds().size == 2 }
+        assertTrue(LiveRecService.state().none { "room.one" in it }); assertNotNull(LiveRecService.lastResult)
+        go("room.two"); Thread.sleep(2500); assertEquals("ห้องซ้ำไม่อัดเพิ่ม", 2, LiveRecService.recording)
+        // หยุดทั้งหมด
+        sh("cmd statusbar expand-notifications"); Thread.sleep(1500); tap("หยุดทั้งหมด"); wait("จบหมด", 40) { !LiveRecService.active }
+        Thread.sleep(1500); val n = notes(); println("done $n"); shot("note_done")
+        assertEquals(3, n.count { it.startsWith("อัดไลฟ์เสร็จ") }); assertTrue("ห้องที่เปลี่ยนคุณภาพได้ 2 ไฟล์", n.any { "@room.two · 2 ไฟล์" in it })
+        assertFalse(n.any { it.startsWith("กำลังอัด") }); assertNull(LiveRecService.lastError); assertFalse(LiveRecService.hasLeftover(c))
+        sh("cmd statusbar collapse")
+    }
+    @Test fun oneAtATime_whenMultiOff() {
+        TikTokLive.open = ::many; Prefs.setLiveMulti(c, false); Prefs.setLiveLevel(c, 2)
+        try {
+            go("room.a"); wait("อัด", 15) { LiveRecService.state().any { "|360|2" in it } }
+            go("room.b"); Thread.sleep(1500); assertEquals(1, LiveRecService.recording)
+            c.startService(Intent(c, LiveRecService::class.java).setAction(LiveRecService.ACTION_STOP)); wait("หยุด", 30) { !LiveRecService.active }
+        } finally { Prefs.setLiveMulti(c, true); Prefs.setLiveLevel(c, 0) }
+    }
+    @Test fun levels() {
+        fun live(vararg t: Int) = TikTokLive.Live("x", t.map { TikTokLive.Stream(it, "u$it") })
+        assertEquals(listOf(0), live(0).levels); assertEquals(listOf(0, 2), live(0, 3).levels); assertEquals(listOf(0, 1, 2), live(0, 1, 2, 3, 4).levels)
+        val l = live(0, 1, 2, 3, 4)
+        assertEquals(listOf("u0", "u1", "u2", "u3", "u4"), l.urls(0)); assertEquals(listOf("u2", "u3", "u4", "u1", "u0"), l.urls(1)); assertEquals("u4", l.urls(2)[0]); assertEquals("u3", live(0, 3).urls(2)[0])
+    }
     @Test fun links() {
         TikTokLive.open = ::fake
         fun err(s: String) = try { TikTokLive.resolve(s); "ok" } catch (e: TikTokLive.Fail) { e.message!! }

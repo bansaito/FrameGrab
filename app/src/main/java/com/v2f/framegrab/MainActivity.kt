@@ -290,8 +290,14 @@ class MainActivity : Activity() {
         // --- อัดไลฟ์ ---
         val gLive = group(col, "อัดไลฟ์ TikTok", "แชร์ไลฟ์มาที่ FrameGrab แล้วอัดเบื้องหลัง")
         gLive.addView(box("แสดง \"อัดไลฟ์ (FrameGrab)\" ในปุ่มแชร์", LiveShareActivity.isOn(this)) { LiveShareActivity.setOn(this, it) }, gap(4f))
-        gLive.addView(note("ในไลฟ์ TikTok กดแชร์ → เพิ่มเติม → อัดไลฟ์ (FrameGrab) ปิดจอหรือใช้แอปอื่นได้ หยุดที่แถบแจ้งเตือน ไฟล์อยู่ในแกลเลอรี Movies/FrameGrab"), gap(0f))
-        liveStopBtn = button("หยุดอัดไลฟ์", 0xFF9F1239.toInt()) { startService(Intent(this, LiveRecService::class.java).setAction(LiveRecService.ACTION_STOP)); ui.postDelayed({ refresh() }, 800) }
+        gLive.addView(box("อัดหลายไลฟ์พร้อมกัน (สูงสุด ${LiveRecService.MAX} ห้อง)", Prefs.liveMulti(this)) { Prefs.setLiveMulti(this, it) }, gap(4f))
+        gLive.addView(box("แสดงภาพล่าสุดของแต่ละห้องในแถบแจ้งเตือน", Prefs.liveThumb(this)) { Prefs.setLiveThumb(this, it) }, gap(4f))
+        lateinit var lq: TextView
+        fun lqText() = "คุณภาพตอนเริ่มอัด: ${Prefs.LIVE_LEVELS[Prefs.liveLevel(this)]}"
+        lq = button(lqText(), 0xFF2A2D3A.toInt()) { Prefs.setLiveLevel(this, (Prefs.liveLevel(this) + 1) % 3); lq.text = lqText() }
+        gLive.addView(lq, gap(8f))
+        gLive.addView(note("ในไลฟ์ TikTok กดแชร์ → เพิ่มเติม → อัดไลฟ์ (FrameGrab) ปิดจอหรือใช้แอปอื่นได้ หยุดที่แถบแจ้งเตือน แตะตัวเลขความชัด (เช่น 1080p) ในแถบแจ้งเตือนเพื่อเปลี่ยนคุณภาพระหว่างอัด (จะขึ้นไฟล์ใหม่) ไฟล์อยู่ในแกลเลอรี Movies/FrameGrab"), gap(0f))
+        liveStopBtn = button("หยุดอัดไลฟ์ทั้งหมด", 0xFF9F1239.toInt()) { startService(Intent(this, LiveRecService::class.java).setAction(LiveRecService.ACTION_STOP)); ui.postDelayed({ refresh() }, 800) }
         gLive.addView(liveStopBtn, gap(8f))
         gLive.addView(button("ตั้งแบตเตอรี่เป็น \"ไม่จำกัด\" กันแอปถูกปิดตอนอัด", 0xFF2A2D3A.toInt()) {
             try { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) } catch (e: Exception) { }
