@@ -196,7 +196,7 @@ class LiveTest {
         assertTrue(LiveRecService.state().none { "room.one" in it }); assertNotNull(LiveRecService.lastResult)
         go("room.two"); Thread.sleep(2500); assertEquals("ห้องซ้ำไม่อัดเพิ่ม", 2, LiveRecService.recording)
         // หยุดทั้งหมด
-        sh("cmd statusbar expand-notifications"); Thread.sleep(1500); tap("หยุดทั้งหมด"); wait("จบหมด", 40) { !LiveRecService.active }
+        sh("cmd statusbar expand-notifications"); Thread.sleep(1500); if (texts().none { it == "หยุดทั้งหมด" }) tap("Expand"); shot("note_two"); tap("หยุดทั้งหมด"); wait("จบหมด", 40) { !LiveRecService.active }
         Thread.sleep(1500); val n = notes(); println("done $n"); shot("note_done")
         assertEquals(3, n.count { it.startsWith("อัดไลฟ์เสร็จ") }); assertTrue("ห้องที่เปลี่ยนคุณภาพได้ 2 ไฟล์", n.any { "@room.two · 2 ไฟล์" in it })
         assertFalse(n.any { it.startsWith("กำลังอัด") }); assertNull(LiveRecService.lastError); assertFalse(LiveRecService.hasLeftover(c))
@@ -226,7 +226,11 @@ class LiveTest {
     }
     @Test fun shareToggle_and_screens() {
         assertTrue(LiveShareActivity.isOn(c)); LiveShareActivity.setOn(c, false); assertFalse(LiveShareActivity.isOn(c)); LiveShareActivity.setOn(c, true); assertTrue(LiveShareActivity.isOn(c))
-        ins.startActivitySync(Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); Thread.sleep(1500); shot("main")
+        c.getSharedPreferences("ui", Context.MODE_PRIVATE).edit().putBoolean("open_อัดไลฟ์ TikTok", true).commit()
+        ins.startActivitySync(Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); Thread.sleep(1500)
+        ins.uiAutomation.serviceInfo = ins.uiAutomation.serviceInfo.apply { flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS or android.accessibilityservice.AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS }
+        for (k in 0..14) { if (texts().any { "ไม่จำกัด" in it }) break; sh("input swipe 160 500 160 300 300"); Thread.sleep(500) }
+        shot("main"); println("main ${texts()}"); assertTrue(texts().any { "คุณภาพตอนเริ่มอัด: คมสุด" in it })
     }
     private fun shot(n: String) { sh("mkdir -p /sdcard/Download/shots"); sh("screencap -p /sdcard/Download/shots/$n.png") }
 }
