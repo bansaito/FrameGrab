@@ -293,7 +293,7 @@ class LiveTest {
         try { TikTokLive.resolve(TikTokLive.PACK + "zzz"); fail() } catch (e: TikTokLive.Fail) { }
     }
     // ---------- ส่งผ่าน Kiwi เอง ----------
-    private fun post(port: Int, body: String): Int { val h = java.net.URL("http://127.0.0.1:$port/live").openConnection() as java.net.HttpURLConnection; h.requestMethod = "POST"; h.doOutput = true; h.setRequestProperty("Content-Type", "text/plain"); h.outputStream.use { it.write(body.toByteArray()) }; return h.responseCode }
+    private fun post(port: Int, body: String): Int = java.net.Socket("127.0.0.1", port).use { k -> val b = body.toByteArray(); k.getOutputStream().apply { write("POST /live HTTP/1.1\r\nHost: 127.0.0.1:$port\r\nContent-Type: text/plain\r\nContent-Length: ${b.size}\r\n\r\n".toByteArray()); write(b); flush() }; k.getInputStream().bufferedReader().readLine().split(' ')[1].toInt() }
     @Test fun restricted_autoViaKiwi() {
         TikTokLive.open = ::restricted; gone = false; val codes = ArrayList<Int>(); var url = ""
         sh("cmd network_policy list restrict-background")
