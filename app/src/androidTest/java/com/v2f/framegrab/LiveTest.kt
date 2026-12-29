@@ -216,6 +216,45 @@ class LiveTest {
         val l = live(0, 1, 2, 3, 4)
         assertEquals(listOf("u0", "u1", "u2", "u3", "u4"), l.urls(0)); assertEquals(listOf("u2", "u3", "u4", "u1", "u0"), l.urls(1)); assertEquals("u4", l.urls(2)[0]); assertEquals("u3", live(0, 3).urls(2)[0])
     }
+    // ---------- ไลฟ์จำกัดอายุ: ส่งจากเบราว์เซอร์ ----------
+    private var gone = false
+    private fun restricted(u: String): TikTokLive.Res {
+        fun js(s: String) = TikTokLive.Res(200, null, ByteArrayInputStream(s.toByteArray())) {}
+        return when {
+            "/api-live/user/room" in u -> js("""{"data":{"user":{"roomId":"7300000000000000001"},"liveRoom":{"status":${if (gone) 4 else 2}}}}""")
+            "/room/info" in u -> js("""{"status_code":4003110,"data":{}}""")
+            "a.flv" in u -> { val s = Slow(asset("a.flv"), 25.0, false); TikTokLive.Res(200, null, s) { s.closed = true } }
+            "b.flv" in u -> { val s = Slow(asset("b.flv"), 25.0, false); TikTokLive.Res(200, null, s) { s.closed = true } }
+            else -> TikTokLive.Res(404, null, ByteArrayInputStream(ByteArray(0))) {}
+        }
+    }
+    private fun openWeb(json: String) {
+        val d = android.util.Base64.encodeToString(json.toByteArray(), android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING)
+        // ผ่านระบบจริงแบบที่เบราว์เซอร์ทำ (parseUri + BROWSABLE)
+        val i = Intent.parseUri("intent://live?d=$d#Intent;scheme=framegrab;package=com.v2f.framegrab;end", Intent.URI_INTENT_SCHEME).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        assertEquals("com.v2f.framegrab.LiveOpenActivity", c.packageManager.resolveActivity(i, 0)?.activityInfo?.name)
+        c.startActivity(i)
+    }
+    @Test fun restricted_shareThenSendFromBrowser() {
+        val nm = c.getSystemService(NotificationManager::class.java); nm.cancelAll(); TikTokLive.open = ::restricted; gone = false
+        go("some.user"); wait("แจ้งว่าจำกัดอายุ", 15) { LiveRecService.lastError != null && !LiveRecService.active }
+        Thread.sleep(800); val n = nm.activeNotifications.map { it.notification }.first { "อัดไลฟ์ไม่ได้" in it.extras.getString("android.title").orEmpty() }
+        assertTrue(n.extras.getString("android.text")!!.contains("Kiwi")); assertEquals("เปิดใน Kiwi", n.actions[0].title)
+        openWeb("""{"user":"some.user","s":[{"t":0,"u":"https://pull-f5-sg01.tiktokcdn.com/stage/a.flv?sign=1&x=2"},{"t":3,"u":"https://pull-f5-sg01.tiktokcdn.com/b.flv"}]}""")
+        wait("อัด", 20) { LiveRecService.state().any { "some.user|406|0|[0, 2]" in it } }
+        Thread.sleep(5000); println("restricted ${LiveRecService.state()}")
+        c.startService(Intent(c, LiveRecService::class.java).setAction(LiveRecService.ACTION_STOP)); wait("หยุด", 30) { !LiveRecService.active }
+        assertNull(LiveRecService.lastError); val i = check(LiveRecService.lastResult!![0].uri); assertEquals(406, i.w); assertTrue(i.ms > 3000)
+    }
+    @Test fun pack_reconnectAndEnd() {
+        TikTokLive.open = ::restricted; gone = false
+        val p = TikTokLive.PACK + """{"user":"x.y","s":[{"t":0,"u":"https://a.tiktokcdn-us.com/a.flv"}]}"""
+        assertEquals("https://a.tiktokcdn-us.com/a.flv", TikTokLive.resolve(p, true).urls(0)[0])
+        gone = true; try { TikTokLive.resolve(p, true); fail() } catch (e: TikTokLive.Fail) { assertTrue(e.ended) }
+        for (bad in listOf("https://evil.test/a.flv", "https://tiktokcdn.com.evil.test/a.flv", "file:///data/a.flv", "https://tiktokcdn.com@evil.test/a.flv", "https://eviltiktok.com/a.flv"))
+            try { TikTokLive.resolve(TikTokLive.PACK + """{"user":"x","s":[{"t":0,"u":"$bad"}]}"""); fail(bad) } catch (e: TikTokLive.Fail) { }
+        try { TikTokLive.resolve(TikTokLive.PACK + "zzz"); fail() } catch (e: TikTokLive.Fail) { }
+    }
     @Test fun links() {
         TikTokLive.open = ::fake
         fun err(s: String) = try { TikTokLive.resolve(s); "ok" } catch (e: TikTokLive.Fail) { e.message!! }

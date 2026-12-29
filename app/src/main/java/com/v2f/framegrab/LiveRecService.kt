@@ -138,7 +138,7 @@ class LiveRecService : Service() {
             try { job(r) } catch (e: Throwable) {
                 if (r.stopping && !r.finishing) return@Thread          // สั่งหยุดก่อนเริ่มอัดได้: ไม่ใช่ความผิดพลาด
                 lastError = e.message ?: e.javaClass.simpleName
-                doneNote(r.id, "อัดไลฟ์ไม่ได้" + (r.user?.let { " @$it" } ?: ""), lastError!!, null, 0)
+                doneNote(r.id, "อัดไลฟ์ไม่ได้" + (r.user?.let { " @$it" } ?: ""), lastError!!, null, 0, (e as? TikTokLive.Fail)?.openWeb)
             } finally { main.post { rooms.remove(r); if (rooms.isEmpty()) end() else show() } }
         }.apply { name = "live-${r.id}"; start() }
     }
@@ -196,12 +196,12 @@ class LiveRecService : Service() {
                 // เซิร์ฟเวอร์ไม่ให้ความคมนี้ = ลองตัวถัดไป / แค่เน็ตหลุด = ลองตัวเดิมก่อน ไม่ลดความคมโดยไม่จำเป็น
                 if (why == End.REFUSED || fails % 3 == 0) q++
             }
-            if (fails > 12) break
+            if (fails > 12) { if (TikTokLive.isPack(text)) note = " · สัญญาณหลุดนาน ถ้ายังไลฟ์อยู่ ให้ส่งจาก Kiwi ใหม่"; break }
             r.line = "สัญญาณหลุด กำลังต่อใหม่…"; show()
             nap(minOf(1500L * (fails + 1), 15_000L))
             if (r.stopping) break
             if (r.switching) continue
-            try { live = TikTokLive.resolve(text); levels() }
+            try { live = TikTokLive.resolve(text, again = true); levels() }
             catch (e: TikTokLive.Fail) { if (e.ended) break }
             catch (e: Exception) { }                                          // เน็ตหลุด: ใช้ลิงก์เดิมลองต่อ
             r.line = ""; show()
@@ -363,9 +363,14 @@ class LiveRecService : Service() {
 
     private fun show() { try { synchronized(ids) { if (rooms.isNotEmpty()) nm.notify(ID, note()) } } catch (e: Exception) { } }
 
-    private fun doneNote(id: Int, title: String, text: String, out: LiveMux.Out?, ms: Long) {
+    private fun doneNote(id: Int, title: String, text: String, out: LiveMux.Out?, ms: Long, web: String? = null) {
         val b = Notification.Builder(this, CH_DONE).setSmallIcon(android.R.drawable.presence_video_online).setContentTitle(title).setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text)).setAutoCancel(true)
+        // ไลฟ์จำกัดอายุ: พาไปเปิดใน Kiwi (ไม่ใช้ลิงก์ธรรมดา เพราะเครื่องจะเด้งไปแอป TikTok)
+        if (web != null) {
+            val k = PendingIntent.getActivity(this, id * 10 + 7, Intent(Intent.ACTION_VIEW, android.net.Uri.parse(web)).setPackage("com.kiwibrowser.browser").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            b.setContentIntent(k).addAction(Notification.Action.Builder(null, "เปิดใน Kiwi", k).build())
+        }
         if (out != null) {
             fun pi(k: Int, i: Intent) = PendingIntent.getActivity(this, id * 10 + k, i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             // ไลฟ์ยาว: เปิดหน้าแตกเฟรมให้เลือกช่วงเอง ไม่แตกทั้งคลิปทันที

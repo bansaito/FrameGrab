@@ -7,7 +7,8 @@ import java.net.CookieManager
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** หาลิงก์สตรีมของไลฟ์ TikTok สาธารณะจากลิงก์ที่แชร์มา (ไม่ใช้บัญชี ไม่ข้ามการจำกัดใด ๆ) */
+/** หาลิงก์สตรีมของไลฟ์ TikTok สาธารณะจากลิงก์ที่แชร์มา (ไม่ใช้บัญชี ไม่ข้ามการจำกัดใด ๆ)
+ * ไลฟ์ที่ต้องล็อกอิน: ผู้ใช้เปิดดูในเบราว์เซอร์ด้วยบัญชีตัวเอง แล้วส่งลิงก์สตรีมที่กำลังดูอยู่มาให้ (PACK) */
 object TikTokLive {
     class Stream(val tier: Int, val url: String)
     /** ความคมที่ไลฟ์นี้มีจริง */
@@ -22,7 +23,7 @@ object TikTokLive {
             return (streams.filter { it.tier >= want }.sortedBy { it.tier } + streams.filter { it.tier < want }.sortedByDescending { it.tier }).map { it.url }.distinct()
         }
     }
-    class Fail(msg: String, val ended: Boolean = false, val retry: Boolean = false) : Exception(msg)
+    class Fail(msg: String, val ended: Boolean = false, val retry: Boolean = false, val openWeb: String? = null) : Exception(msg)
 
     class Res(val code: Int, val location: String?, val body: InputStream, private val close: () -> Unit) { fun close() = close.invoke() }
     /** เปลี่ยนได้ตอนทดสอบ */
@@ -83,7 +84,33 @@ object TikTokLive {
         throw Fail("ไม่พบไลฟ์ในลิงก์นี้")
     }
 
-    fun resolve(shared: String): Live {
+    // ---------- ลิงก์สตรีมที่เบราว์เซอร์ส่งมา: PACK + {"user":"..","s":[{"t":0,"u":"https://..flv"}]} ----------
+    const val PACK = "fglive:"
+    /** รับเฉพาะเซิร์ฟเวอร์วิดีโอของ TikTok (หน้าเว็บอื่นสั่งให้โหลดอย่างอื่นไม่ได้) */
+    private val CDN = Regex("""(?:^|\.)(?:tiktokcdn[\w\-]*|tiktokv[\w\-]*|tiktok|byteoversea|bytefcdn[\w\-]*|ibytedtos)\.(?:com|us|eu)$""")
+    private fun cdn(u: String) = try { val x = URL(u); x.protocol in listOf("http", "https") && x.userInfo == null && CDN.containsMatchIn(x.host.lowercase()) } catch (e: Exception) { false }
+    fun isPack(s: String?) = s?.startsWith(PACK) == true
+    private fun unpack(s: String): Live {
+        val o = try { JSONObject(s.removePrefix(PACK)) } catch (e: org.json.JSONException) { throw Fail("ข้อมูลไลฟ์ที่ส่งมาไม่ครบ ลองกดส่งใหม่") }
+        val a = o.optJSONArray("s")
+        val l = (0 until minOf(a?.length() ?: 0, 20)).mapNotNull { i -> a!!.optJSONObject(i)?.let { Stream(it.optInt("t").coerceIn(0, 4), it.optString("u")) } }
+        val ok = l.filter { cdn(it.url) }
+        if (ok.isEmpty()) throw Fail(if (l.isEmpty()) "ไม่มีลิงก์ไลฟ์ที่ส่งมา ลองกดส่งใหม่" else "ไม่รู้จักเซิร์ฟเวอร์ของไลฟ์นี้ (${try { URL(l[0].url).host } catch (e: Exception) { "?" }})")
+        return Live(o.optString("user").takeIf { Regex("""[\w.\-]{1,40}""").matches(it) }, ok)
+    }
+
+    /** again = ต่อใหม่ระหว่างอัด */
+    fun resolve(shared: String, again: Boolean = false): Live {
+        if (isPack(shared)) {
+            val p = unpack(shared)
+            // ต่อใหม่: ถามแค่ว่าไลฟ์จบหรือยัง ถ้าถามไม่ได้ (จำกัดอายุ) ใช้ลิงก์เดิมต่อ
+            if (again && p.user != null) try { return find("https://www.tiktok.com/@${p.user}/live") } catch (e: Fail) { if (e.ended) throw e }
+            return p
+        }
+        return find(shared)
+    }
+
+    private fun find(shared: String): Live {
         val link = linkIn(shared) ?: throw Fail("ตอนนี้อัดได้เฉพาะไลฟ์ TikTok")
         val (user, room0) = target(link)
         var room = room0
@@ -105,7 +132,7 @@ object TikTokLive {
             val o = try { JSONObject(text("https://webcast.tiktok.com/webcast/room/info/?aid=1988&room_id=$room")) } catch (e: org.json.JSONException) { null }
             val d = o?.optJSONObject("data")
             if (o == null) blocked = true
-            if (o?.optInt("status_code") == 4003110) throw Fail("ไลฟ์นี้จำกัดอายุ ต้องล็อกอิน อัดไม่ได้")
+            if (o?.optInt("status_code") == 4003110) throw Fail("ไลฟ์นี้จำกัดอายุ ต้องเปิดใน Kiwi ที่ล็อกอิน TikTok ไว้ แล้วกดปุ่ม \"อัดด้วย FrameGrab\"", openWeb = user?.let { "https://www.tiktok.com/@$it/live" })
             if (d != null && d.optInt("status") == 4) throw Fail("ไลฟ์จบแล้ว", ended = true)
             val su = d?.optJSONObject("stream_url")
             if (su != null) {

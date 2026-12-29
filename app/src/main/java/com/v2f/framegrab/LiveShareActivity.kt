@@ -11,7 +11,7 @@ import android.os.Bundle
 import android.widget.Toast
 
 /** ปลายทางของปุ่มแชร์: TikTok Live → แชร์ → "อัดไลฟ์ (FrameGrab)" → เริ่มอัดทันที ไม่มีหน้าจอมาบัง */
-class LiveShareActivity : Activity() {
+open class LiveShareActivity : Activity() {
     companion object {
         private fun comp(c: Context) = ComponentName(c, "com.v2f.framegrab.LiveShareActivity")
         fun isOn(c: Context) = c.packageManager.getComponentEnabledSetting(comp(c)) != PackageManager.COMPONENT_ENABLED_STATE_DISABLED
@@ -29,10 +29,12 @@ class LiveShareActivity : Activity() {
     }
     override fun onRequestPermissionsResult(r: Int, p: Array<out String>, g: IntArray) { go() }
 
+    protected open fun input(): String? = intent.getStringExtra(Intent.EXTRA_TEXT)?.takeIf { !TikTokLive.isPack(it) }
+
     private fun go() {
-        val t = intent.getStringExtra(Intent.EXTRA_TEXT)
+        val t = input()
         val msg = when {
-            TikTokLive.linkIn(t) == null -> "ตอนนี้อัดได้เฉพาะไลฟ์ TikTok"
+            !TikTokLive.isPack(t) && TikTokLive.linkIn(t) == null -> "ตอนนี้อัดได้เฉพาะไลฟ์ TikTok"
             LiveRecService.recording >= LiveRecService.MAX -> "อัดครบ ${LiveRecService.MAX} ห้องแล้ว หยุดสักห้องก่อน"
             LiveRecService.recording > 0 && !Prefs.liveMulti(this) -> "กำลังอัดไลฟ์อื่นอยู่ หยุดก่อนแล้วแชร์ใหม่"
             else -> { LiveRecService.start(this, LiveRecService.ACTION_START, t); "เริ่มอัดไลฟ์ หยุดได้ที่แถบแจ้งเตือน" }
@@ -40,4 +42,12 @@ class LiveShareActivity : Activity() {
         Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
         finish()
     }
+}
+
+/** ปลายทางของปุ่ม "อัดด้วย FrameGrab" ในหน้าไลฟ์บน Kiwi: framegrab://live?d=<base64url ของ JSON> */
+class LiveOpenActivity : LiveShareActivity() {
+    override fun input(): String? = try {
+        intent.data?.takeIf { it.scheme == "framegrab" && it.host == "live" }?.getQueryParameter("d")?.takeIf { it.length < 60_000 }
+            ?.let { TikTokLive.PACK + String(android.util.Base64.decode(it, android.util.Base64.URL_SAFE), Charsets.UTF_8) }
+    } catch (e: Exception) { null }
 }
