@@ -113,6 +113,7 @@ class LiveMacro(private val s: HoldService) {
     fun onEvent(e: AccessibilityEvent, p: String) {
         if (!Prefs.liveMacro(s)) { bubble.hide(); return }
         val state = e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+        if (state) { h.removeCallbacks(recheck); h.postDelayed(recheck, 700); h.postDelayed(recheck, 2000) }
         if (p !in PKGS) { if (state && !busy) { liveClass = false; bubble.hide() }; return }
         val cls = e.className?.toString().orEmpty()
         if (state && cls.endsWith("Activity")) liveClass = LIVE_CLASS.containsMatchIn(cls)
@@ -124,7 +125,14 @@ class LiveMacro(private val s: HoldService) {
         lookAt = now
         if (box() != null) bubble.show() else bubble.hide()
     }
-    fun close() { bubble.hide() }
+    fun close() { h.removeCallbacksAndMessages(null); bubble.hide() }
+    /** เหตุการณ์เปลี่ยนหน้าจออาจมาไม่ครบ/สลับลำดับ → ดูหน้าจอจริงซ้ำหลังเปลี่ยนหน้า */
+    private val recheck = Runnable {
+        if (busy || !Prefs.liveMacro(s)) return@Runnable
+        val p = try { s.rootInActiveWindow?.packageName?.toString() } catch (e: Exception) { null } ?: return@Runnable
+        if (p in PKGS) { if (liveClass || box() != null) bubble.show() else bubble.hide() }
+        else if (p != s.packageName && p != "com.android.systemui" && !p.contains("inputmethod")) { liveClass = false; bubble.hide() }
+    }
 
     private class Item(val n: AccessibilityNodeInfo, val label: String, val id: String, val r: Rect)
     private fun items(): List<Item> {

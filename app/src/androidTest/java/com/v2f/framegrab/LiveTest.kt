@@ -323,7 +323,7 @@ class LiveTest {
         LiveHelperService.gapMs = 1200; Prefs.setLiveFavs(c, listOf("Fav.One", "fav.two")); LiveHelperService.sync(c)
         try {
             wait("เริ่มเฝ้า", 8) { LiveHelperService.running }; Thread.sleep(3000); assertEquals(0, LiveRecService.recording); println("watch ${notes()}")
-            assertTrue(notes().any { "เฝ้าคนโปรด 2 คน" in it })
+            wait("แจ้งเตือนเฝ้า", 15) { notes().any { "เฝ้าคนโปรด 2 คน" in it } }   // ระบบหน่วงแจ้งเตือนเงียบได้ ~10 วิ
             on["fav.one"] = true; wait("อัดเอง", 15) { LiveRecService.state().any { "|406" in it } }; assertEquals(1, LiveRecService.recording)
             Thread.sleep(3500); assertEquals("ไม่อัดซ้ำ", 1, LiveRecService.recording)
             c.startService(Intent(c, LiveRecService::class.java).setAction(LiveRecService.ACTION_STOP)); wait("หยุด", 30) { !LiveRecService.active }
