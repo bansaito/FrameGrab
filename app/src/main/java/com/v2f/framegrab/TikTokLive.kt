@@ -144,6 +144,19 @@ object TikTokLive {
         throw Fail("ไลฟ์นี้ไม่เปิดให้ดูแบบไม่ล็อกอิน หรือไม่ได้ไลฟ์อยู่", retry = true)
     }
 
+    /** ใช้เฝ้าคนโปรด: true = ไลฟ์อยู่, false = ไม่ได้ไลฟ์, null = ไม่รู้ (ถามไม่ได้) */
+    fun isLive(user: String): Boolean? = try {
+        JSONObject(text("https://www.tiktok.com/api-live/user/room/?aid=1988&sourceType=54&staleTime=600000&uniqueId=${user.lowercase()}")).optJSONObject("data")?.optJSONObject("liveRoom")
+            ?.let { when (it.optInt("status")) { 2 -> true; 4 -> false; else -> null } }
+    } catch (e: Exception) { null }
+
+    /** ชื่อบัญชีจากที่ผู้ใช้พิมพ์/วาง: ชื่อ, @ชื่อ หรือลิงก์ (เรียกนอกเธรดหลัก) */
+    fun userIn(s: String): String? {
+        val t = s.trim()
+        Regex("""^@?([\w.\-]{2,30})$""").find(t)?.let { return it.groupValues[1] }
+        return linkIn(t)?.let { try { target(it).first } catch (e: Exception) { null } }
+    }
+
     private fun sigi(html: String): JSONObject? {
         val m = Regex("""<script[^>]*id="SIGI_STATE"[^>]*>(.*?)</script>""", RegexOption.DOT_MATCHES_ALL).find(html) ?: return null
         return JSONObject(m.groupValues[1]).optJSONObject("LiveRoom")?.optJSONObject("liveRoomUserInfo")

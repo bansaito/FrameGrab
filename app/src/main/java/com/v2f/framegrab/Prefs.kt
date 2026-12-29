@@ -145,4 +145,27 @@ object Prefs {
     fun setLiveThumb(c: Context, v: Boolean) = sp(c).edit().putBoolean("live_thumb", v).apply()
     fun liveMulti(c: Context) = sp(c).getBoolean("live_multi", true)
     fun setLiveMulti(c: Context, v: Boolean) = sp(c).edit().putBoolean("live_multi", v).apply()
+    /** ปุ่มอัดลอยในไลฟ์: แตะทีเดียว แอปกดแชร์/คัดลอกลิงก์ให้ (ต้องเปิดการช่วยเหลือพิเศษ) */
+    fun liveMacro(c: Context) = sp(c).getBoolean("live_macro", true)
+    fun setLiveMacro(c: Context, v: Boolean) = sp(c).edit().putBoolean("live_macro", v).apply()
+    /** ปุ่มอัดลอยแบบคัดลอกลิงก์เอง */
+    fun liveCopy(c: Context) = sp(c).getBoolean("live_copy", false)
+    fun setLiveCopy(c: Context, v: Boolean) = sp(c).edit().putBoolean("live_copy", v).apply()
+    /** ไลฟ์จำกัดอายุ: เปิด Kiwi แล้วรับลิงก์กลับมาอัดเอง */
+    fun liveKiwi(c: Context) = sp(c).getBoolean("live_kiwi", true)
+    fun setLiveKiwi(c: Context, v: Boolean) = sp(c).edit().putBoolean("live_kiwi", v).apply()
+    /** แตะภาพในแถบแจ้งเตือน = เปิดไลฟ์ */
+    fun liveJump(c: Context) = sp(c).getBoolean("live_jump", true)
+    fun setLiveJump(c: Context, v: Boolean) = sp(c).edit().putBoolean("live_jump", v).apply()
+    /** เฝ้าคนโปรด */
+    fun liveWatch(c: Context) = sp(c).getBoolean("live_watch", true)
+    fun setLiveWatch(c: Context, v: Boolean) = sp(c).edit().putBoolean("live_watch", v).apply()
+    const val FAV_MAX = 10
+    private fun list(c: Context, k: String) = (sp(c).getString(k, "") ?: "").split(' ').filter { it.isNotEmpty() }
+    fun liveFavs(c: Context): List<String> = list(c, "live_favs")
+    fun setLiveFavs(c: Context, v: List<String>) = sp(c).edit().putString("live_favs", v.distinctBy { it.lowercase() }.take(FAV_MAX).joinToString(" ")).apply()
+    fun liveRecent(c: Context): List<String> = list(c, "live_recent")
+    fun addLiveRecent(c: Context, v: String) = sp(c).edit().putString("live_recent", (listOf(v) + liveRecent(c)).distinctBy { it.lowercase() }.take(12).joinToString(" ")).apply()
+    fun liveBubble(c: Context) = sp(c).getFloat("live_bx", 0.86f) to sp(c).getFloat("live_by", 0.42f)
+    fun setLiveBubble(c: Context, x: Float, y: Float) = sp(c).edit().putFloat("live_bx", x).putFloat("live_by", y).apply()
 }

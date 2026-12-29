@@ -292,6 +292,20 @@ class MainActivity : Activity() {
         gLive.addView(box("แสดง \"อัดไลฟ์ (FrameGrab)\" ในปุ่มแชร์", LiveShareActivity.isOn(this)) { LiveShareActivity.setOn(this, it) }, gap(4f))
         gLive.addView(box("อัดหลายไลฟ์พร้อมกัน (สูงสุด ${LiveRecService.MAX} ห้อง)", Prefs.liveMulti(this)) { Prefs.setLiveMulti(this, it) }, gap(4f))
         gLive.addView(box("แสดงภาพล่าสุดของแต่ละห้องในแถบแจ้งเตือน", Prefs.liveThumb(this)) { Prefs.setLiveThumb(this, it) }, gap(4f))
+        gLive.addView(box("แตะภาพในแถบแจ้งเตือน = เปิดไลฟ์นั้นใน TikTok", Prefs.liveJump(this)) { Prefs.setLiveJump(this, it) }, gap(4f))
+        gLive.addView(box("ไลฟ์จำกัดอายุ: เปิด Kiwi แล้วอัดให้เอง (ต้องล็อกอิน TikTok ใน Kiwi และมี Saver 3.37 ขึ้นไป)", Prefs.liveKiwi(this)) { Prefs.setLiveKiwi(this, it) }, gap(4f))
+        gLive.addView(label("ปุ่มอัดลอยบนไลฟ์", 14f, Color.WHITE), gap(12f))
+        gLive.addView(holdBox("แตะปุ่มเดียว แอปกดแชร์และคัดลอกลิงก์ให้เอง", { Prefs.liveMacro(this) }, { Prefs.setLiveMacro(this, it) }), gap(2f))
+        macroNote = TextView(this).apply { setTextColor(0xFFFFB74D.toInt()); textSize = 13f; setPadding(dp(32f), 0, 0, dp(4f)); text = "ยังไม่ได้เปิดสิทธิ์การช่วยเหลือพิเศษ — แตะที่นี่เพื่อเปิด"; setOnClickListener { askHoldPermission() } }
+        gLive.addView(macroNote)
+        gLive.addView(box("แบบคัดลอกลิงก์เอง แล้วแตะปุ่ม (ไม่ใช้การช่วยเหลือพิเศษ)", Prefs.liveCopy(this)) {
+            Prefs.setLiveCopy(this, it); LiveHelperService.sync(this)
+            if (it && !Settings.canDrawOverlays(this)) startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        }, gap(2f))
+        gLive.addView(label("เฝ้าคนโปรด", 14f, Color.WHITE), gap(12f))
+        gLive.addView(box("เริ่มไลฟ์เมื่อไหร่ อัดให้เอง (กินแบตเพิ่ม)", Prefs.liveWatch(this)) { Prefs.setLiveWatch(this, it); LiveHelperService.sync(this) }, gap(2f))
+        favBtn = button("", 0xFF2A2D3A.toInt()) { editFavs() }
+        gLive.addView(favBtn, gap(6f))
         lateinit var lq: TextView
         fun lqText() = "คุณภาพตอนเริ่มอัด: ${Prefs.LIVE_LEVELS[Prefs.liveLevel(this)]}"
         lq = button(lqText(), 0xFF2A2D3A.toInt()) { Prefs.setLiveLevel(this, (Prefs.liveLevel(this) + 1) % 3); lq.text = lqText() }
@@ -345,6 +359,7 @@ class MainActivity : Activity() {
         refresh()
         // อัดไลฟ์ค้างไว้แล้วแอปถูกปิด → รวมไฟล์ที่เหลือให้
         if (LiveRecService.hasLeftover(this)) LiveRecService.start(this, LiveRecService.ACTION_RECOVER)
+        LiveHelperService.sync(this)
         if (intent?.getBooleanExtra(EXTRA_RESHARE, false) == true) {
             intent.removeExtra(EXTRA_RESHARE)
             reshare()
@@ -363,7 +378,39 @@ class MainActivity : Activity() {
         askCapture()
     }
 
+    private lateinit var macroNote: TextView
+    private lateinit var favBtn: TextView
+
+    /** รายชื่อคนโปรด: แตะชื่อ = เอาออก, พิมพ์ชื่อหรือวางลิงก์ = เพิ่ม */
+    private fun editFavs() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20f), dp(8f), dp(20f), 0) }
+        val dlg = android.app.AlertDialog.Builder(this).setTitle("คนโปรดที่เฝ้า (สูงสุด ${Prefs.FAV_MAX})").setView(android.widget.ScrollView(this).apply { addView(box) }).setPositiveButton("เสร็จ", null).create()
+        val input = android.widget.EditText(this).apply { hint = "ชื่อบัญชี หรือลิงก์ TikTok"; isSingleLine = true }
+        fun draw() {
+            box.removeAllViews()
+            fun line(t: String, col: Int, f: () -> Unit) = box.addView(TextView(this).apply { text = t; textSize = 16f; setTextColor(col); setPadding(0, dp(9f), 0, dp(9f)); setOnClickListener { f(); LiveHelperService.sync(this@MainActivity); refresh(); draw() } })
+            val f = Prefs.liveFavs(this)
+            if (f.isEmpty()) box.addView(label("ยังไม่มีใคร พิมพ์ชื่อ วางลิงก์ หรือแตะชื่อที่เคยอัดด้านล่าง", 13f))
+            for (u in f) line("@$u   ✕ เอาออก", 0xFFE11D48.toInt()) { Prefs.setLiveFavs(this, f - u) }
+            if (f.size < Prefs.FAV_MAX) {
+                (input.parent as? android.view.ViewGroup)?.removeView(input); box.addView(input)
+                box.addView(button("เพิ่ม", 0xFF4F46E5.toInt()) {
+                    val t = input.text.toString(); if (t.isBlank()) return@button
+                    Thread { val u = TikTokLive.userIn(t); runOnUiThread { if (isDestroyed) return@runOnUiThread
+                        if (u == null) Toast.makeText(this, "อ่านชื่อไม่ได้ ลองพิมพ์ชื่อบัญชี", Toast.LENGTH_LONG).show()
+                        else { input.setText(""); Prefs.setLiveFavs(this, Prefs.liveFavs(this) + u); LiveHelperService.forget(u); LiveHelperService.sync(this); refresh(); draw() } } }.start()
+                }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6f) })
+                val old = Prefs.liveRecent(this).filter { r -> f.none { it.equals(r, true) } }.take(5)
+                if (old.isNotEmpty()) box.addView(label("เคยอัด", 13f).apply { setPadding(0, dp(12f), 0, 0) })
+                for (u in old) line("+ @$u", 0xFF4F8CFF.toInt()) { Prefs.setLiveFavs(this, f + u); LiveHelperService.forget(u) }
+            }
+        }
+        draw(); dlg.show()
+    }
+
     private fun refresh() {
+        macroNote.visibility = if (Prefs.liveMacro(this) && !HoldService.isEnabled(this)) View.VISIBLE else View.GONE
+        favBtn.text = Prefs.liveFavs(this).size.let { if (it == 0) "เพิ่มคนโปรด" else "คนโปรดที่เฝ้า: $it คน" }
         liveStopBtn.visibility = if (LiveRecService.active) View.VISIBLE else View.GONE
         val crash = Crash.read(this)
         crashBox.visibility = if (crash != null) android.view.View.VISIBLE else android.view.View.GONE

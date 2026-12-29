@@ -24,12 +24,14 @@ import java.io.InputStream
 class LiveTest {
     private val ins = InstrumentationRegistry.getInstrumentation()
     private val c: Context get() = ins.targetContext
+    // ไม่ปิดบริการช่วยเหลือพิเศษของแอประหว่างทดสอบ
+    private val ui get() = ins.getUiAutomation(android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
     private fun asset(n: String): ByteArray = ins.context.assets.open(n).readBytes()
     private fun file(n: String, cut: Double = 1.0): File { val b = asset(n); return File(c.cacheDir, "t_${System.nanoTime()}.flv").apply { writeBytes(b.copyOf((b.size * cut).toInt())) } }
-    private fun sh(cmd: String): String = android.os.ParcelFileDescriptor.AutoCloseInputStream(ins.uiAutomation.executeShellCommand(cmd)).readBytes().decodeToString()
+    private fun sh(cmd: String): String = android.os.ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand(cmd)).readBytes().decodeToString()
 
     @Before fun clean() {
-        LiveRecService.root(c).deleteRecursively(); LiveRecService.lastResult = null; LiveRecService.lastError = null
+        TikTokLive.open = { throw IOException("no net") }; LiveRecService.root(c).deleteRecursively(); LiveRecService.lastResult = null; LiveRecService.lastError = null
         sh("pm grant com.v2f.framegrab android.permission.POST_NOTIFICATIONS")
     }
 
@@ -197,7 +199,7 @@ class LiveTest {
     private fun nodes(): List<android.view.accessibility.AccessibilityNodeInfo> {
         val out = ArrayList<android.view.accessibility.AccessibilityNodeInfo>()
         fun walk(n: android.view.accessibility.AccessibilityNodeInfo?) { if (n == null) return; out.add(n); for (i in 0 until n.childCount) walk(n.getChild(i)) }
-        ins.uiAutomation.windows.forEach { walk(it.root) }
+        ui.windows.forEach { walk(it.root) }
         return out
     }
     private fun texts() = nodes().mapNotNull { (it.text ?: it.contentDescription)?.toString() }
@@ -210,7 +212,7 @@ class LiveTest {
     private fun go(n: String) = LiveRecService.start(c, LiveRecService.ACTION_START, "https://www.tiktok.com/@$n/live")
 
     @Test fun manyRooms_fromShade() {
-        ins.uiAutomation.serviceInfo = ins.uiAutomation.serviceInfo.apply { flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS }
+        ui.serviceInfo = ui.serviceInfo.apply { flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS }
         c.getSystemService(NotificationManager::class.java).cancelAll()
         TikTokLive.open = ::many
         sh("input keyevent KEYCODE_WAKEUP"); sh("wm dismiss-keyguard"); sh("input keyevent KEYCODE_HOME")
@@ -290,6 +292,83 @@ class LiveTest {
             try { TikTokLive.resolve(TikTokLive.PACK + """{"user":"x","s":[{"t":0,"u":"$bad"}]}"""); fail(bad) } catch (e: TikTokLive.Fail) { }
         try { TikTokLive.resolve(TikTokLive.PACK + "zzz"); fail() } catch (e: TikTokLive.Fail) { }
     }
+    // ---------- ส่งผ่าน Kiwi เอง ----------
+    private fun post(port: Int, body: String): Int { val h = java.net.URL("http://127.0.0.1:$port/live").openConnection() as java.net.HttpURLConnection; h.requestMethod = "POST"; h.doOutput = true; h.setRequestProperty("Content-Type", "text/plain"); h.outputStream.use { it.write(body.toByteArray()) }; return h.responseCode }
+    @Test fun restricted_autoViaKiwi() {
+        TikTokLive.open = ::restricted; gone = false; val codes = ArrayList<Int>(); var url = ""
+        sh("cmd network_policy list restrict-background")
+        KiwiBridge.opener = { u -> url = u; Thread {
+            val (port, key) = Regex("""\?fgrab=(\d+)\.([0-9a-f]{32})$""").find(u)!!.destructured
+            val j = """{"user":"some.user","s":[{"t":0,"u":"https://pull-f5-sg01.tiktokcdn.com/a.flv"}]}"""
+            Thread.sleep(500); codes.add(post(port.toInt(), "0".repeat(32) + "\n" + j)); codes.add(post(port.toInt(), "$key\n$j")) }.start() }
+        try {
+            c.startActivity(Intent(Intent.ACTION_SEND).setClassName(c, "com.v2f.framegrab.LiveShareActivity").setType("text/plain").putExtra(Intent.EXTRA_TEXT, "https://www.tiktok.com/@some.user/live").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            wait("อัดผ่าน Kiwi", 20) { LiveRecService.state().any { "some.user|406" in it } }
+            println("kiwi $url $codes"); assertTrue(url.startsWith("https://www.tiktok.com/@some.user/live?fgrab=")); assertEquals(listOf(403, 200), codes)
+            Thread.sleep(1500); assertFalse("หน้าโปร่งใสต้องปิดแล้ว", LiveShareActivity.waiting)
+            Thread.sleep(3000); c.startService(Intent(c, LiveRecService::class.java).setAction(LiveRecService.ACTION_STOP)); wait("หยุด", 30) { !LiveRecService.active }
+            // เฝ้าคนโปรดเจอห้องจำกัดอายุ: ไม่เด้ง Kiwi เอง
+            url = ""; LiveRecService.lastError = null; LiveRecService.start(c, LiveRecService.ACTION_START, "https://www.tiktok.com/@some.user/live", auto = true)
+            wait("แจ้ง", 15) { LiveRecService.lastError != null && !LiveRecService.active }; assertEquals("", url)
+            // กดหยุดระหว่างรอ Kiwi
+            LiveRecService.lastError = null; KiwiBridge.opener = { url = it }; go("some.user"); wait("รอ Kiwi", 10) { url != "" }; Thread.sleep(500); println("wait ${LiveRecService.state()}")
+            c.startService(Intent(c, LiveRecService::class.java).setAction(LiveRecService.ACTION_STOP)); wait("เลิกรอ", 5) { !LiveRecService.active }; assertNull(LiveRecService.lastError)
+        } finally { KiwiBridge.opener = null }
+    }
+    // ---------- เฝ้าคนโปรด ----------
+    @Test fun watch_favourites() {
+        val on = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+        TikTokLive.open = { u -> val who = Regex("uniqueId=([\\w.]+)").find(u)?.groupValues?.get(1)
+            if (who != null && on[who] != true) TikTokLive.Res(200, null, ByteArrayInputStream("""{"data":{"liveRoom":{"status":4}}}""".toByteArray())) {} else many(u) }
+        LiveHelperService.gapMs = 1200; Prefs.setLiveFavs(c, listOf("Fav.One", "fav.two")); LiveHelperService.sync(c)
+        try {
+            wait("เริ่มเฝ้า", 8) { LiveHelperService.running }; Thread.sleep(3000); assertEquals(0, LiveRecService.recording); println("watch ${notes()}")
+            assertTrue(notes().any { "เฝ้าคนโปรด 2 คน" in it })
+            on["fav.one"] = true; wait("อัดเอง", 15) { LiveRecService.state().any { "|406" in it } }; assertEquals(1, LiveRecService.recording)
+            Thread.sleep(3500); assertEquals("ไม่อัดซ้ำ", 1, LiveRecService.recording)
+            c.startService(Intent(c, LiveRecService::class.java).setAction(LiveRecService.ACTION_STOP)); wait("หยุด", 30) { !LiveRecService.active }
+            Thread.sleep(4500); assertEquals("กดหยุดเองแล้วไม่เริ่มใหม่", 0, LiveRecService.recording)
+            on["fav.one"] = false; Thread.sleep(3500); on["fav.one"] = true; wait("ไลฟ์รอบใหม่อัดอีก", 15) { LiveRecService.recording == 1 }
+            c.startService(Intent(c, LiveRecService::class.java).setAction(LiveRecService.ACTION_STOP)); wait("หยุด", 30) { !LiveRecService.active }
+        } finally { Prefs.setLiveFavs(c, emptyList()); LiveHelperService.sync(c); LiveHelperService.gapMs = 75_000 }
+        wait("เลิกเฝ้า", 8) { !LiveHelperService.running }
+    }
+    // ---------- ปุ่มอัดลอย ----------
+    private fun fake(act: String, user: String = "x", mode: String = "") = sh("am start -W --activity-clear-task -f 0x10008000 -n com.v2f.framegrab.test/com.v2f.fake.$act --es user $user" + (if (mode != "") " --es mode $mode" else ""))
+    private fun hasBubble() = nodes().any { it.contentDescription?.toString()?.startsWith("อัดไลฟ์นี้") == true }
+    private fun tapBubble() { val n = nodes().first { it.contentDescription?.toString()?.startsWith("อัดไลฟ์นี้") == true }; val r = android.graphics.Rect(); n.getBoundsInScreen(r); sh("input tap ${r.centerX()} ${r.centerY()}") }
+    private fun see() { ui.serviceInfo = ui.serviceInfo.apply { flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS or android.accessibilityservice.AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS } }
+    @Test fun macro_oneTap() {
+        TikTokLive.open = ::many; LiveMacro.PKGS.add("com.v2f.framegrab.test"); see(); sh("input keyevent KEYCODE_WAKEUP"); sh("wm dismiss-keyguard")
+        sh("settings put secure enabled_accessibility_services com.v2f.framegrab/com.v2f.framegrab.HoldService"); sh("settings put secure accessibility_enabled 1")
+        try {
+            wait("เปิดบริการช่วยเหลือพิเศษ", 15) { HoldService.instance != null }
+            fake("FeedActivity"); Thread.sleep(2500); assertFalse("ฟีดธรรมดาไม่มีปุ่ม", hasBubble())
+            for ((k, m) in listOf("", "nolabel").withIndex()) {
+                fake("LivePlayActivity", "macro.$k", m); wait("ปุ่มโผล่", 10) { hasBubble() }; shot("bubble$k")
+                tapBubble(); wait("อัดจากปุ่มเดียว ($m) ${LiveMacro.last}", 20) { LiveRecService.state().any { "macro.$k|" in it && "|406" in it || "macro.$k|360" in it } }
+                assertEquals("ok", LiveMacro.last); assertTrue("ต้องไม่กดโดนของขวัญ", texts().none { it == "BAD" })
+            }
+            Thread.sleep(3000)
+            fake("LivePlayActivity", "macro.9", "nocopy"); wait("ปุ่มโผล่", 10) { hasBubble() }; tapBubble(); wait("บอกว่าคัดลอกไม่ได้", 15) { "คัดลอก" in LiveMacro.last }; println("macro fail: ${LiveMacro.last}")
+            sh("input keyevent KEYCODE_HOME"); wait("ออกจากไลฟ์ ปุ่มหาย", 8) { !hasBubble() }
+            fake("LivePlayActivity"); wait("ปุ่มโผล่", 10) { hasBubble() }; Prefs.setLiveMacro(c, false); fake("FeedActivity"); wait("ปิดแล้วหาย", 8) { !hasBubble() }
+        } finally {
+            Prefs.setLiveMacro(c, true); sh("settings put secure enabled_accessibility_services null"); LiveMacro.PKGS.remove("com.v2f.framegrab.test")
+            c.startService(Intent(c, LiveRecService::class.java).setAction(LiveRecService.ACTION_STOP)); wait("หยุด", 40) { !LiveRecService.active }; sh("input keyevent KEYCODE_HOME")
+        }
+    }
+    @Test fun copyBubble_noAccessibility() {
+        TikTokLive.open = ::many; see(); sh("input keyevent KEYCODE_WAKEUP"); sh("wm dismiss-keyguard"); sh("appops set com.v2f.framegrab SYSTEM_ALERT_WINDOW allow"); assertFalse("ค่าเริ่มต้นปิด", Prefs.liveCopy(c))
+        Prefs.setLiveCopy(c, true); fake("LivePlayActivity", "copy.one"); LiveHelperService.sync(c)
+        try {
+            wait("ปุ่มโผล่", 10) { hasBubble() }
+            val s = nodes().first { it.contentDescription?.toString() == "แชร์ 3" }; s.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK); Thread.sleep(1200)
+            nodes().first { it.text?.toString() == "คัดลอกลิงก์" }.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK); Thread.sleep(800)
+            tapBubble(); wait("อัดจากลิงก์ที่คัดลอก", 15) { LiveRecService.state().any { "copy.one|406" in it } }
+        } finally { Prefs.setLiveCopy(c, false); LiveHelperService.sync(c); c.startService(Intent(c, LiveRecService::class.java).setAction(LiveRecService.ACTION_STOP)); wait("หยุด", 30) { !LiveRecService.active }; sh("input keyevent KEYCODE_HOME") }
+        wait("ปุ่มหาย", 8) { !hasBubble() }
+    }
     @Test fun links() {
         TikTokLive.open = ::fake
         fun err(s: String) = try { TikTokLive.resolve(s); "ok" } catch (e: TikTokLive.Fail) { e.message!! }
@@ -302,8 +381,8 @@ class LiveTest {
         assertTrue(LiveShareActivity.isOn(c)); LiveShareActivity.setOn(c, false); assertFalse(LiveShareActivity.isOn(c)); LiveShareActivity.setOn(c, true); assertTrue(LiveShareActivity.isOn(c))
         c.getSharedPreferences("ui", Context.MODE_PRIVATE).edit().putBoolean("open_อัดไลฟ์ TikTok", true).commit()
         ins.startActivitySync(Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); Thread.sleep(1500)
-        ins.uiAutomation.serviceInfo = ins.uiAutomation.serviceInfo.apply { flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS or android.accessibilityservice.AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS }
-        for (k in 0..14) { if (texts().any { "ไม่จำกัด" in it }) break; sh("input swipe 160 500 160 300 300"); Thread.sleep(500) }
+        ui.serviceInfo = ui.serviceInfo.apply { flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS or android.accessibilityservice.AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS }
+        for (k in 0..14) { if (texts().any { "เพิ่มคนโปรด" in it }) break; sh("input swipe 160 500 160 300 300"); Thread.sleep(500) }
         shot("main"); println("main ${texts()}"); assertTrue(texts().any { "คุณภาพตอนเริ่มอัด: คมสุด" in it })
     }
     private fun shot(n: String) { sh("mkdir -p /sdcard/Download/shots"); sh("screencap -p /sdcard/Download/shots/$n.png") }

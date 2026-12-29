@@ -34,7 +34,7 @@ class LiveRecService : Service() {
     companion object {
         const val ACTION_START = "live_start"; const val ACTION_STOP = "live_stop"; const val ACTION_RECOVER = "live_recover"
         const val ACTION_PICK = "live_pick"; const val ACTION_LEVEL = "live_level"
-        const val EXTRA_TEXT = "text"; const val EXTRA_ROOM = "room"; const val EXTRA_LEVEL = "level"
+        const val EXTRA_TEXT = "text"; const val EXTRA_ROOM = "room"; const val EXTRA_LEVEL = "level"; const val EXTRA_AUTO = "auto"
         /** อัดพร้อมกันได้กี่ห้อง (3 แถวเกือบเต็มความสูงที่ระบบให้แจ้งเตือน) */
         const val MAX = 3
         private const val CH = "live"; private const val CH_DONE = "live_done"
@@ -53,16 +53,20 @@ class LiveRecService : Service() {
         /** สรุปสถานะห้อง (ใช้ตอนทดสอบ) */
         fun state() = rooms.map { "${it.id}|${it.user}|${it.res}|${it.level}|${it.levels}|thumb=${it.thumb != null}|${it.shown}|${it.line}" }
         fun roomIds() = rooms.map { it.id }
+        /** กำลังหาไลฟ์อยู่ (ยังไม่รู้ว่าอัดได้ไหม) */
+        val probing get() = rooms.any { it.live && it.beganUp == 0L }
+        fun has(user: String) = rooms.any { !it.recover && it.user.equals(user, true) }
 
         fun root(c: Context) = File(c.filesDir, "live")
         fun hasLeftover(c: Context) = !active && root(c).listFiles()?.any { d -> d.listFiles()?.any { it.name.endsWith(".flv") && it.length() > 100_000 } == true } == true
-        fun start(c: Context, action: String, text: String? = null) =
-            c.startForegroundService(Intent(c, LiveRecService::class.java).setAction(action).putExtra(EXTRA_TEXT, text))
+        fun start(c: Context, action: String, text: String? = null, auto: Boolean = false) =
+            c.startForegroundService(Intent(c, LiveRecService::class.java).setAction(action).putExtra(EXTRA_TEXT, text).putExtra(EXTRA_AUTO, auto))
     }
 
     /** งานหนึ่งห้อง (recover = งานรวมไฟล์ค้าง ไม่นับเป็นห้อง) */
     private class Room(val id: Int, val recover: Boolean, @Volatile var level: Int) {
         lateinit var thread: Thread
+        @Volatile var quiet = false              // เฝ้าคนโปรดเริ่มให้: พลาดแล้วไม่ต้องเด้งแจ้ง (จะลองใหม่เอง)
         @Volatile var user: String? = null
         @Volatile var stopping = false
         @Volatile var finishing = false
@@ -106,7 +110,7 @@ class LiveRecService : Service() {
         val room = rooms.firstOrNull { it.id == i?.getIntExtra(EXTRA_ROOM, 0) }
         when (i?.action) {
             ACTION_STOP -> {
-                if (i.hasExtra(EXTRA_ROOM)) room?.let { stop(it) } else rooms.forEach { stop(it) }
+                if (i.hasExtra(EXTRA_ROOM)) room?.let { LiveHelperService.skip(it.user); stop(it) } else rooms.forEach { LiveHelperService.skip(it.user); stop(it) }
                 if (rooms.isEmpty()) stopSelf(id)
                 return START_NOT_STICKY
             }
@@ -125,8 +129,9 @@ class LiveRecService : Service() {
             val old = root(this).listFiles()?.sortedBy { it.name } ?: emptyList()
             if (old.isNotEmpty()) run(Room(ids.incrementAndGet(), true, 0)) { recover(it, old, quiet = start) }
         }
-        if (full) toast("อัดครบแล้ว หยุดสักห้องก่อน")
-        else if (start) { lock(); run(Room(ids.incrementAndGet(), false, Prefs.liveLevel(this))) { record(it, text!!) } }
+        val auto = i?.getBooleanExtra(EXTRA_AUTO, false) == true
+        if (full) { if (!auto) toast("อัดครบแล้ว หยุดสักห้องก่อน") }
+        else if (start) { lock(); run(Room(ids.incrementAndGet(), false, Prefs.liveLevel(this))) { it.quiet = auto; record(it, text!!, auto) } }
         if (rooms.isEmpty()) end() else show()
         return START_NOT_STICKY
     }
@@ -137,7 +142,7 @@ class LiveRecService : Service() {
             try { job(r) } catch (e: Throwable) {
                 if (r.stopping && !r.finishing) return@Thread          // สั่งหยุดก่อนเริ่มอัดได้: ไม่ใช่ความผิดพลาด
                 lastError = e.message ?: e.javaClass.simpleName
-                doneNote(r.id, "อัดไลฟ์ไม่ได้" + (r.user?.let { " @$it" } ?: ""), lastError!!, null, 0, (e as? TikTokLive.Fail)?.openWeb)
+                if (!r.quiet || r.finishing || (e as? TikTokLive.Fail)?.openWeb != null) doneNote(r.id, "อัดไลฟ์ไม่ได้" + (r.user?.let { " @$it" } ?: ""), lastError!!, null, 0, (e as? TikTokLive.Fail)?.openWeb)
             } finally { main.post { rooms.remove(r); if (rooms.isEmpty()) end() else show() } }
         }.apply { name = "live-${r.id}"; start() }
     }
@@ -163,14 +168,25 @@ class LiveRecService : Service() {
     // ---------- อัด ----------
     private enum class End { FULL, REFUSED, DROPPED }
 
-    private fun record(r: Room, text: String) {
-        var live = TikTokLive.resolve(text)
+    private fun record(r: Room, shared: String, auto: Boolean) {
+        var text = shared
+        var live = try { TikTokLive.resolve(text) } catch (e: TikTokLive.Fail) {
+            val page = e.openWeb ?: throw e
+            LiveHelperService.skip(page.substringAfter("/@").substringBefore('/'))
+            // ไลฟ์จำกัดอายุที่ผู้ใช้แชร์มาเอง: เปิด Kiwi แล้วรับลิงก์กลับมา (เฝ้าคนโปรด = ไม่เด้งแอปขึ้นมาเอง แค่แจ้ง)
+            if (auto || !Prefs.liveKiwi(this) || !KiwiBridge.installed(this)) throw e
+            r.user = FrameStore.cleanName(page.substringAfter("/@").substringBefore('/'))
+            r.line = "จำกัดอายุ กำลังรับลิงก์จาก Kiwi…"; show()
+            text = KiwiBridge.fetch(this, page) { r.stopping } ?: if (r.stopping) return else throw e
+            TikTokLive.resolve(text)
+        }
         val who = FrameStore.cleanName(live.user)
         if (r.stopping) return
         synchronized(rooms) {
             if (who != null && rooms.any { it !== r && it.live && it.user.equals(who, true) }) { toast("@$who อัดอยู่แล้ว"); return }
             r.user = who
         }
+        if (who != null && !auto) { Prefs.addLiveRecent(this, who); LiveHelperService.forget(who) }
         fun levels() { r.levels = live.levels; if (r.level !in r.levels) r.level = if (r.level == 1) 0 else r.levels.last() }
         levels()
         val dir = File(root(this), "${System.currentTimeMillis()}-${r.id}").apply { mkdirs() }
@@ -249,7 +265,7 @@ class LiveRecService : Service() {
         dir.deleteRecursively()
         lastResult = out
         val ms = out.sumOf { it.ms }
-        doneNote(ids.incrementAndGet(), "อัดไลฟ์เสร็จ ${clock(ms)}", (who?.let { "@$it" } ?: "TikTok") + (if (out.size > 1) " · ${out.size} ไฟล์" else "") + " · อยู่ในแกลเลอรีแล้ว" + note, out.maxByOrNull { it.ms }!!, ms)
+        doneNote(ids.incrementAndGet(), "อัดไลฟ์เสร็จ ${clock(ms)}", (who?.let { "@$it" } ?: "TikTok") + (if (out.size > 1) " · ${out.size} ไฟล์" else "") + " · อยู่ในแกลเลอรีแล้ว" + note, out.maxByOrNull { it.ms }!!, ms, user = who)
     }
 
     /** ไฟล์ดิบที่ค้างจากครั้งก่อน (แอปถูกปิดระหว่างอัด) → รวมเป็น MP4 */
@@ -329,10 +345,17 @@ class LiveRecService : Service() {
         return b.setStyle(Notification.DecoratedCustomViewStyle()).setCustomBigContentView(v).build()
     }
 
+    /** แตะภาพ = เปิดไลฟ์ในแอป TikTok (ไม่มีแอป = เบราว์เซอร์) */
+    private val tiktok by lazy { LiveMacro.PKGS.firstOrNull { p -> try { packageManager.getPackageInfo(p, 0); true } catch (e: Exception) { false } } }
+    private fun jump(id: Int, user: String): PendingIntent = PendingIntent.getActivity(this, id * 10 + 3,
+        Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.tiktok.com/@$user/live")).setPackage(tiktok).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
     private fun row(r: Room): RemoteViews {
         val v = RemoteViews(packageName, R.layout.live_row)
         val img = r.thumb.takeIf { Prefs.liveThumb(this) }
         if (img != null) v.setImageViewBitmap(R.id.live_thumb, img)
+        if (Prefs.liveJump(this)) r.user?.let { v.setOnClickPendingIntent(R.id.live_thumb, jump(r.id, it)) }
         v.setViewVisibility(R.id.live_thumb, if (img != null) View.VISIBLE else View.GONE)
         val pick = r.pickAt != 0L && r.live && r.levels.size > 1
         v.setViewVisibility(R.id.live_info, if (pick) View.GONE else View.VISIBLE)
@@ -362,7 +385,7 @@ class LiveRecService : Service() {
 
     private fun show() { try { synchronized(ids) { if (rooms.isNotEmpty()) nm.notify(ID, note()) } } catch (e: Exception) { } }
 
-    private fun doneNote(id: Int, title: String, text: String, out: LiveMux.Out?, ms: Long, web: String? = null) {
+    private fun doneNote(id: Int, title: String, text: String, out: LiveMux.Out?, ms: Long, web: String? = null, user: String? = null) {
         val b = Notification.Builder(this, CH_DONE).setSmallIcon(android.R.drawable.presence_video_online).setContentTitle(title).setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text)).setAutoCancel(true)
         // ไลฟ์จำกัดอายุ: พาไปเปิดใน Kiwi (ไม่ใช้ลิงก์ธรรมดา เพราะเครื่องจะเด้งไปแอป TikTok)
@@ -377,6 +400,8 @@ class LiveRecService : Service() {
             b.setContentIntent(frames)
                 .addAction(Notification.Action.Builder(null, "แตกเฟรม", frames).build())
                 .addAction(Notification.Action.Builder(null, "เปิดดู", pi(9, Intent(Intent.ACTION_VIEW).setDataAndType(out.uri, "video/mp4"))).build())
+            if (user != null && Prefs.liveFavs(this).none { it.equals(user, true) }) b.addAction(Notification.Action.Builder(null, "เฝ้าคนนี้",
+                PendingIntent.getForegroundService(this, id * 10 + 6, Intent(this, LiveHelperService::class.java).setAction(LiveHelperService.ACTION_FAV).putExtra(LiveHelperService.EXTRA_USER, user), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)).build())
         }
         try { nm.notify(id, b.build()) } catch (e: Exception) { }
     }
