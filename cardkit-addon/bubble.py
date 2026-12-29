@@ -544,7 +544,7 @@ class Menu(QFrame):
                 self._keyrow.setAlignment(Qt.AlignmentFlag.AlignCenter)
                 lay.addWidget(self._keyrow)
                 self._paint_keyrow(False)
-        if _opt("hover_keys"):
+        if _opt("hover_keys") and not _opt("menu_key_row"):      # มีแถบคีย์รวมแล้ว ไม่ต้องขึ้นข้างปุ่ม
             from . import shortcuts as SC
             pairs = [(self._plus, SC.get("plus")[:1]), (self._rst, SC.get("reset")[:1]),
                      (self._undo_btn, SC.get("undo")[:1]), (allb, SC.get("reset_all")[:1]),
@@ -562,7 +562,7 @@ class Menu(QFrame):
 
     def _paint_keyrow(self, lit):
         if self._keyrow is not None:
-            a = 0.85 if lit else 0.22
+            a = 0.85                                    # แสดงชัดตลอด
             self._keyrow.setStyleSheet(f"color: rgba(156,163,175,{a}); font-size: 10px; background: transparent;")
 
     def enterEvent(self, ev):
