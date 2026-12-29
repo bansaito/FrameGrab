@@ -108,7 +108,8 @@ class LiveMacro(private val s: HoldService) {
     private val type = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
     private val bubble = LiveBubble(s, type) { run() }
     private var liveClass = false; private var lookAt = 0L; private var busy = false
-    val shown get() = bubble.shown
+    private var trace = ""
+    fun state() = "shown=${bubble.shown} live=$liveClass busy=$busy active=${try { s.rootInActiveWindow?.packageName } catch (e: Exception) { e }} $trace"
 
     fun onEvent(e: AccessibilityEvent, p: String) {
         if (!Prefs.liveMacro(s)) { bubble.hide(); return }
@@ -116,6 +117,7 @@ class LiveMacro(private val s: HoldService) {
         if (state) { h.removeCallbacks(recheck); h.postDelayed(recheck, 700); h.postDelayed(recheck, 2000) }
         if (p !in PKGS) { if (state && !busy) { liveClass = false; bubble.hide() }; return }
         val cls = e.className?.toString().orEmpty()
+        if (state) trace = (trace + " " + cls.substringAfterLast('.')).takeLast(200)
         if (state && cls.endsWith("Activity")) liveClass = LIVE_CLASS.containsMatchIn(cls)
         if (busy) return
         if (liveClass) { bubble.show(); return }

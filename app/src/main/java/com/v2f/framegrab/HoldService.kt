@@ -35,7 +35,7 @@ class HoldService : AccessibilityService() {
 
     private var macro: LiveMacro? = null
     /** ปุ่มอัดลอยแสดงอยู่ไหม (ใช้ตอนทดสอบ) */
-    val liveBubble get() = macro?.shown == true
+    fun macroState() = macro?.state()
     override fun onServiceConnected() { instance = this; macro = LiveMacro(this) }
     override fun onDestroy() { macro?.close(); instance = null; super.onDestroy() }
     override fun onUnbind(intent: android.content.Intent?): Boolean { macro?.close(); instance = null; return super.onUnbind(intent) }
