@@ -352,8 +352,8 @@ class LiveTest {
             Thread.sleep(3000)
             fake("LivePlayActivity", "macro.9", "nocopy"); wait("ปุ่มโผล่", 10) { hasBubble() }; tapBubble(); wait("บอกว่าคัดลอกไม่ได้", 15) { "คัดลอก" in LiveMacro.last }; println("macro fail: ${LiveMacro.last}")
             sh("input keyevent KEYCODE_HOME"); wait("ออกจากไลฟ์ ปุ่มหาย", 8) { !hasBubble() }
-            println("macro home1 ${fake("LivePlayActivity", "macro.8").replace('\n', ' ')}"); Thread.sleep(6000); shot("back"); println("macro home2 bubble=${hasBubble()} ${HoldService.instance?.macroState()} act=${sh("dumpsys activity activities").lines().filter { "ResumedActivity" in it }} ${texts().take(12)}")
-            wait("กลับเข้าไลฟ์ ปุ่มโผล่", 10) { hasBubble() }; Prefs.setLiveMacro(c, false); fake("FeedActivity"); wait("ปิดแล้วหาย", 8) { !hasBubble() }
+            println("macro home1 ${fake("LivePlayActivity", "macro.8").replace('\n', ' ')}"); Thread.sleep(3000); shot("back"); println("macro home2 bubble=${hasBubble()} ${HoldService.instance?.macroState()} act=${sh("dumpsys activity activities").lines().filter { "ResumedActivity" in it }} ${texts().take(12)}")
+            wait("กลับเข้าไลฟ์ ปุ่มโผล่", 10) { hasBubble() }; Prefs.setLiveMacro(c, false); HoldService.instance!!.macroLook(); Thread.sleep(2500); println("macro off ${HoldService.instance?.macroState()} ${hasBubble()}"); wait("ปิดแล้วหาย", 8) { !hasBubble() }
         } finally {
             Prefs.setLiveMacro(c, true); sh("settings put secure enabled_accessibility_services null"); LiveMacro.PKGS.remove("com.v2f.framegrab.test")
             c.startService(Intent(c, LiveRecService::class.java).setAction(LiveRecService.ACTION_STOP)); wait("หยุด", 40) { !LiveRecService.active }; sh("input keyevent KEYCODE_HOME")

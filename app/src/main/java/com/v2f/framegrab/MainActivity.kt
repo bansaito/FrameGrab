@@ -295,7 +295,7 @@ class MainActivity : Activity() {
         gLive.addView(box("แตะภาพในแถบแจ้งเตือน = เปิดไลฟ์นั้นใน TikTok", Prefs.liveJump(this)) { Prefs.setLiveJump(this, it) }, gap(4f))
         gLive.addView(box("ไลฟ์จำกัดอายุ: เปิด Kiwi แล้วอัดให้เอง (ต้องล็อกอิน TikTok ใน Kiwi และมี Saver 3.37 ขึ้นไป)", Prefs.liveKiwi(this)) { Prefs.setLiveKiwi(this, it) }, gap(4f))
         gLive.addView(label("ปุ่มอัดลอยบนไลฟ์", 14f, Color.WHITE), gap(12f))
-        gLive.addView(holdBox("แตะปุ่มเดียว แอปกดแชร์และคัดลอกลิงก์ให้เอง", { Prefs.liveMacro(this) }, { Prefs.setLiveMacro(this, it) }), gap(2f))
+        gLive.addView(holdBox("แตะปุ่มเดียว แอปกดแชร์และคัดลอกลิงก์ให้เอง", { Prefs.liveMacro(this) }, { Prefs.setLiveMacro(this, it); HoldService.instance?.macroLook() }), gap(2f))
         macroNote = TextView(this).apply { setTextColor(0xFFFFB74D.toInt()); textSize = 13f; setPadding(dp(32f), 0, 0, dp(4f)); text = "ยังไม่ได้เปิดสิทธิ์การช่วยเหลือพิเศษ — แตะที่นี่เพื่อเปิด"; setOnClickListener { askHoldPermission() } }
         gLive.addView(macroNote)
         gLive.addView(box("แบบคัดลอกลิงก์เอง แล้วแตะปุ่ม (ไม่ใช้การช่วยเหลือพิเศษ)", Prefs.liveCopy(this)) {

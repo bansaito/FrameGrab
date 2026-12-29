@@ -36,7 +36,9 @@ class HoldService : AccessibilityService() {
     private var macro: LiveMacro? = null
     /** ปุ่มอัดลอยแสดงอยู่ไหม (ใช้ตอนทดสอบ) */
     fun macroState() = macro?.state()
-    override fun onServiceConnected() { instance = this; macro = LiveMacro(this) }
+    /** ตั้งค่าเปลี่ยน → แสดง/ซ่อนปุ่มทันที */
+    fun macroLook() { macro?.look() }
+    override fun onServiceConnected() { instance = this; macro?.close(); macro = LiveMacro(this); macro?.look() }   // ระบบเรียกซ้ำได้ → ไม่ให้ปุ่มเก่าค้าง
     override fun onDestroy() { macro?.close(); instance = null; super.onDestroy() }
     override fun onUnbind(intent: android.content.Intent?): Boolean { macro?.close(); instance = null; return super.onUnbind(intent) }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {

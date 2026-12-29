@@ -114,7 +114,7 @@ class LiveMacro(private val s: HoldService) {
     fun onEvent(e: AccessibilityEvent, p: String) {
         if (!Prefs.liveMacro(s)) { bubble.hide(); return }
         val state = e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
-        if (state) { h.removeCallbacks(recheck); h.postDelayed(recheck, 700); h.postDelayed(recheck, 2000) }
+        if (state) { look() }
         if (p !in PKGS) { if (state && !busy) { liveClass = false; bubble.hide() }; return }
         val cls = e.className?.toString().orEmpty()
         if (state) trace = (trace + " " + cls.substringAfterLast('.')).takeLast(200)
@@ -129,8 +129,10 @@ class LiveMacro(private val s: HoldService) {
     }
     fun close() { h.removeCallbacksAndMessages(null); bubble.hide() }
     /** เหตุการณ์เปลี่ยนหน้าจออาจมาไม่ครบ/สลับลำดับ → ดูหน้าจอจริงซ้ำหลังเปลี่ยนหน้า */
+    fun look() { h.removeCallbacks(recheck); for (ms in longArrayOf(300, 900, 2000, 4500)) h.postDelayed(recheck, ms) }
     private val recheck = Runnable {
-        if (busy || !Prefs.liveMacro(s)) return@Runnable
+        if (!Prefs.liveMacro(s)) { bubble.hide(); return@Runnable }
+        if (busy) return@Runnable
         val p = try { s.rootInActiveWindow?.packageName?.toString() } catch (e: Exception) { null } ?: return@Runnable
         if (p in PKGS) { if (liveClass || box() != null) bubble.show() else bubble.hide() }
         else if (p != s.packageName && p != "com.android.systemui" && !p.contains("inputmethod")) { liveClass = false; bubble.hide() }
