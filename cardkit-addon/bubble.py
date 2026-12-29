@@ -531,6 +531,19 @@ class Menu(QFrame):
         bottom.addWidget(close)
         lay.addLayout(bottom)
         self._allb = allb
+        self._keyrow = None
+        if _opt("menu_key_row"):
+            from . import shortcuts as SC
+            items = [("plus", "อีกรอบ"), ("reset", "เริ่มใหม่"), ("undo", "ย้อน"), ("preset", "พรีเซ็ต"),
+                     ("eye", "ลูกตา")]
+            if _opt("coffee_key"):
+                items.append(("coffee", "พัก"))
+            txt = " · ".join(f"{SC.get(c)[0]} {t}" for c, t in items if SC.get(c))
+            if txt:
+                self._keyrow = QLabel(txt)               # แถบคีย์ลัดรวม จาง ๆ · ชี้เมนู = ชัด
+                self._keyrow.setAlignment(Qt.AlignmentFlag.AlignCenter)
+                lay.addWidget(self._keyrow)
+                self._paint_keyrow(False)
         if _opt("hover_keys"):
             from . import shortcuts as SC
             pairs = [(self._plus, SC.get("plus")[:1]), (self._rst, SC.get("reset")[:1]),
@@ -546,6 +559,19 @@ class Menu(QFrame):
         for w in self.findChildren(QPushButton):
             w.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+
+    def _paint_keyrow(self, lit):
+        if self._keyrow is not None:
+            a = 0.85 if lit else 0.22
+            self._keyrow.setStyleSheet(f"color: rgba(156,163,175,{a}); font-size: 10px; background: transparent;")
+
+    def enterEvent(self, ev):
+        self._paint_keyrow(True)
+        super().enterEvent(ev)
+
+    def leaveEvent(self, ev):
+        self._paint_keyrow(False)
+        super().leaveEvent(ev)
 
     def _toggle_pause(self):
         """☕ คลิก = พัก 10 นาทีทันที · พักอยู่แล้วคลิก = เลิกพัก"""
