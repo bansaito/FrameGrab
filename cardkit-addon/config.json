@@ -43,6 +43,7 @@
     "coffee_p_key": true,
     "coffee_ring": true,
     "coffee_key_hint": true,
+    "menu_hover_keys": true,
     "right_click_row_drag": true,
     "add_alt_enter": true,
     "csv_import_last_deck": true,

@@ -315,6 +315,36 @@ class _CupRing(QWidget):
         p.end()
 
 
+class _HoverKeys(QWidget):
+    """ชี้ปุ่มไหน = คีย์ลัดของปุ่มนั้นขึ้นจาง ๆ ที่มุมขวาล่าง · ปกติไม่เห็น"""
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.hide()
+        self._labels = {}
+
+    def add(self, w, key):
+        lab = QLabel(key.replace("Space", "␣"), w)
+        lab.setStyleSheet("color: rgba(209,213,219,0.55); font-size: 9px; background: transparent;")
+        lab.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        lab.hide()
+        self._labels[w] = lab
+        w.installEventFilter(self)
+
+    def eventFilter(self, w, ev):
+        lab = self._labels.get(w)
+        if lab is not None:
+            t = ev.type()
+            if t == QEvent.Type.Enter:
+                lab.adjustSize()
+                lab.move(w.width() - lab.width() - 4, w.height() - lab.height() - 1)
+                lab.show()
+                lab.raise_()
+            elif t in (QEvent.Type.Leave, QEvent.Type.Hide):
+                lab.hide()
+        return False
+
+
 class _HoverRow(QWidget):
     """แถวพรีเซ็ต: เมาส์เข้า = ชัด · ออก = จาง"""
 
@@ -501,6 +531,17 @@ class Menu(QFrame):
         bottom.addWidget(close)
         lay.addLayout(bottom)
         self._allb = allb
+        if _opt("hover_keys"):
+            from . import shortcuts as SC
+            pairs = [(self._plus, SC.get("plus")[:1]), (self._rst, SC.get("reset")[:1]),
+                     (self._undo_btn, SC.get("undo")[:1]), (allb, SC.get("reset_all")[:1]),
+                     (self._eye, SC.get("eye")[:1]), (close, ["Esc"])]
+            if _opt("coffee_key") and not _opt("coffee_hint"):
+                pairs.append((cup, SC.get("coffee")[:1]))
+            self._hk = _HoverKeys(self)
+            for w, keys in pairs:
+                if w is not None and keys:
+                    self._hk.add(w, keys[0])
         # คีย์ลัดทำงานที่ตัวเมนู: ปุ่มไม่รับโฟกัส (กัน Enter ไปกดปุ่มที่โฟกัสอยู่)
         for w in self.findChildren(QPushButton):
             w.setFocusPolicy(Qt.FocusPolicy.NoFocus)

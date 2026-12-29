@@ -104,6 +104,8 @@
 
 **coffee_ring** – วงแหวนนับถอยหลังข้างชิป ☕ (true/false)
 
+**menu_hover_keys** – เมนูปุ่มลอย: ชี้ปุ่มแล้วขึ้นคีย์ลัดจาง ๆ (true/false)
+
 **coffee_key_hint** – แสดงคีย์ลัดจาง ๆ ข้างชิป ☕ (true/false)
 
 **step_presets** – ปุ่มลอย: ชิปพรีเซ็ตเพิ่มครั้งละใต้ ➕ อีก 1 รอบ (T = วนสลับ) (true/false) · **rounds_step_presets** = รายการพรีเซ็ต เช่น [[1,1,1],[2,1,1]]
