@@ -75,6 +75,25 @@ class FlvReader(private val inp: InputStream) {
 
     companion object {
         val EMPTY = ByteArray(0)
+        /** กวาดเฉพาะค่าตั้งต้นภาพ/เสียงทั้งไฟล์ (ข้ามเนื้อภาพ จึงเร็ว) */
+        fun headers(f: java.io.File, on: (Tag) -> Unit) = java.io.RandomAccessFile(f, "r").use { r ->
+            val len = r.length(); if (len < 13) return@use
+            val h = ByteArray(17); r.readFully(h, 0, 9)
+            if (h[0] != 'F'.code.toByte() || h[1] != 'L'.code.toByte() || h[2] != 'V'.code.toByte()) return@use
+            var pos = u32(h, 5) + 4
+            while (pos + 17 <= len) {
+                r.seek(pos); r.readFully(h)
+                val size = u24(h, 1); val all = 11 + size + 4
+                if (pos + all > len) return@use
+                val type = h[0].toInt() and 0x1f; val b0 = h[11].toInt() and 0xff
+                val cfg = if (type == 9) (if (b0 and 0x80 != 0) b0 and 0x0f == 0 else h[12].toInt() == 0) else type == 8 && b0 shr 4 == 10 && h[12].toInt() == 0
+                if (cfg && size in 2..100_000) {
+                    val b = ByteArray(all); r.seek(pos); r.readFully(b)
+                    FlvReader(b.inputStream()).next()?.takeIf { it.kind == Kind.VIDEO_CONFIG || it.kind == Kind.AUDIO_CONFIG }?.let(on)
+                }
+                pos += all
+            }
+        }
         fun u16(b: ByteArray, o: Int) = ((b[o].toInt() and 0xff) shl 8) or (b[o + 1].toInt() and 0xff)
         fun u24(b: ByteArray, o: Int) = ((b[o].toInt() and 0xff) shl 16) or u16(b, o + 1)
         fun s24(b: ByteArray, o: Int) = (u24(b, o) shl 8) shr 8

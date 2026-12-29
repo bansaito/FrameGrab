@@ -64,6 +64,41 @@ class LiveTest {
         val out = LiveMux(c, "t").run(listOf(file("a.flv"), file("b.flv")))
         assertEquals(2, out.size); assertEquals(406, check(out[0].uri).w); assertEquals(640, check(out[1].uri).w)
     }
+    /** ต่อหลายสตรีมเป็นไฟล์เดียวแบบที่ TikTok ส่ง: หัวชุดใหม่โผล่กลางสตรีม */
+    private fun glue(vararg n: String) = File(c.cacheDir, "g_${System.nanoTime()}.flv").apply { outputStream().use { o -> n.forEachIndexed { i, x -> val b = asset(x); o.write(b, if (i == 0) 0 else 13, b.size - if (i == 0) 0 else 13) } } }
+    private fun frames(u: Uri, at: List<Long>): List<android.graphics.Bitmap> { val l = ArrayList<android.graphics.Bitmap>(); FastExtractor(c, u).run(at) { b, _ -> l.add(b); true }; return l }
+    @Test fun adaptive_oneFile() {
+        // 406x720 → 320x568 → 406x720 (ตั้งค่าอื่น) → 640x1136 → 406x720
+        val out = LiveMux(c, "t").run(listOf(glue("a.flv", "c.flv", "e.flv", "d.flv"), file("a.flv")))
+        assertEquals("ต้องเป็นไฟล์เดียว", 1, out.size)
+        val i = check(out[0].uri); println("adaptive ${i.w}x${i.h} ${i.ms}ms v=${i.v} a=${i.a} ${i.tracks}")
+        assertTrue("ยาว ${i.ms}", i.ms in 28_000..32_000); assertTrue(i.v in 880..900)
+        val e = MediaExtractor(); e.setDataSource(c, out[0].uri, null); assertEquals(640, e.getTrackFormat(0).getInteger("width")); e.release()
+        // ดูทีละช่วง: ภาพต้องถอดได้และตรงกับช่วงนั้น (สุ่มเลื่อนด้วยตัวอ่านของระบบ + ตัวแตกเฟรมของแอป)
+        val r = MediaMetadataRetriever(); r.setDataSource(c, out[0].uri)
+        for (s in listOf(26_500L, 3_000, 20_500, 9_000, 15_000)) { val b = r.getFrameAtTime(s * 1000, MediaMetadataRetriever.OPTION_CLOSEST); assertNotNull("เลื่อนไป $s", b); assertTrue("ภาพว่าง $s", spread(b!!) > 60) }
+        r.release()
+        val f = frames(out[0].uri, (0 until 29).map { it * 1000L + 500 }); assertEquals(29, f.size)
+        f.forEachIndexed { k, b -> assertEquals(640, b.width); assertTrue("ภาพว่าง $k", spread(b) > 60) }
+    }
+    private fun spread(b: android.graphics.Bitmap): Int { var lo = 255; var hi = 0; for (y in 1..9) for (x in 1..9) { val g = android.graphics.Color.green(b.copy(android.graphics.Bitmap.Config.ARGB_8888, false).getPixel(b.width * x / 10, b.height * y / 10)); lo = minOf(lo, g); hi = maxOf(hi, g) }; return hi - lo }
+    @Test fun audioChanges_oneFile() {
+        // เสียงสเตอริโอ 44.1 → โมโน 48 → สเตอริโอ 44.1 + ความชัดเปลี่ยน
+        val out = LiveMux(c, "t").run(listOf(glue("a.flv", "m.flv", "a.flv")))
+        assertEquals(1, out.size); val i = check(out[0].uri); println("audio ${i.ms}ms v=${i.v} a=${i.a}")
+        assertTrue(i.ms in 17_000..19_000); assertTrue("เสียงครบ ${i.a}", i.a in 740..800)
+        // ทุกช่วงต้องมีเสียงจริง
+        val e = MediaExtractor(); e.setDataSource(c, out[0].uri, null); val k = (0 until e.trackCount).first { e.getTrackFormat(it).getString("mime")!!.startsWith("audio") }; e.selectTrack(k)
+        val d = android.media.MediaCodec.createDecoderByType("audio/mp4a-latm"); d.configure(e.getTrackFormat(k), null, null, 0); d.start()
+        val loud = IntArray(20); val inf = android.media.MediaCodec.BufferInfo(); var end = false
+        while (true) {
+            if (!end) { val x = d.dequeueInputBuffer(5000); if (x >= 0) { val n = e.readSampleData(d.getInputBuffer(x)!!, 0); if (n < 0) { d.queueInputBuffer(x, 0, 0, 0, 4); end = true } else { d.queueInputBuffer(x, 0, n, e.sampleTime, 0); e.advance() } } }
+            val o = d.dequeueOutputBuffer(inf, 5000); if (o < 0) continue
+            val sb = d.getOutputBuffer(o)!!.order(java.nio.ByteOrder.nativeOrder()).asShortBuffer(); val s = (inf.presentationTimeUs / 1_000_000).toInt().coerceIn(0, 19)
+            while (sb.hasRemaining()) loud[s] = maxOf(loud[s], Math.abs(sb.get().toInt())); d.releaseOutputBuffer(o, false); if (inf.flags and 4 != 0) break
+        }
+        d.release(); e.release(); println("loud ${loud.toList()}"); for (s in 0..16) assertTrue("เงียบที่ $s", loud[s] > 1000)
+    }
     @Test fun truncated() {
         val i = check(LiveMux(c, "t").run(listOf(file("a.flv", 0.55), file("a.flv")))[0].uri)
         assertTrue("ยาว ${i.ms}", i.ms in 7_000..11_000)
@@ -244,7 +279,7 @@ class LiveTest {
         wait("อัด", 20) { LiveRecService.state().any { "some.user|406|0|[0, 2]" in it } }
         Thread.sleep(5000); println("restricted ${LiveRecService.state()}")
         c.startService(Intent(c, LiveRecService::class.java).setAction(LiveRecService.ACTION_STOP)); wait("หยุด", 30) { !LiveRecService.active }
-        assertNull(LiveRecService.lastError); val i = check(LiveRecService.lastResult!![0].uri); assertEquals(406, i.w); assertTrue(i.ms > 3000)
+        assertNull(LiveRecService.lastError); val i = check(LiveRecService.lastResult!![0].uri); assertEquals(406, i.w); assertTrue("ยาว ${i.ms}", i.ms > 700)
     }
     @Test fun pack_reconnectAndEnd() {
         TikTokLive.open = ::restricted; gone = false

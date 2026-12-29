@@ -68,7 +68,6 @@ class LiveRecService : Service() {
         @Volatile var finishing = false
         @Volatile var conn: TikTokLive.Res? = null
         @Volatile var bytes = 0L                 // รวมทุกไฟล์ดิบของห้องนี้
-        @Volatile var base = 0L                  // bytes ตอนขึ้นไฟล์ใหม่ (เปลี่ยนคุณภาพ)
         @Volatile var beganUp = 0L               // เวลาเริ่ม (elapsedRealtime) 0 = ยังไม่เริ่ม
         @Volatile var line = if (recover) "กำลังรวมไฟล์ที่ค้างจากครั้งก่อน…" else "กำลังหาไลฟ์…"
         @Volatile var levels: List<Int> = listOf(0)
@@ -78,7 +77,7 @@ class LiveRecService : Service() {
         @Volatile var thumb: Bitmap? = null
         @Volatile var tail: FlvTail? = null
         val live get() = !recover && !finishing && !stopping
-        val shown get() = bytes - base
+        val shown get() = bytes
         fun cut() { val c = conn; Thread { try { c?.close() } catch (e: Exception) { } }.start() }
     }
 
@@ -181,7 +180,7 @@ class LiveRecService : Service() {
         r.line = ""; show()
         var note = ""
         while (!r.stopping) {
-            if (r.switching) { r.switching = false; Thread.interrupted(); q = 0; r.base = r.bytes; r.res = 0; r.beganUp = SystemClock.elapsedRealtime(); r.line = ""; show() }
+            if (r.switching) { r.switching = false; Thread.interrupted(); q = 0; r.res = 0; r.line = ""; show() }
             val f = File(dir, String.format(Locale.US, "%04d.flv", n))
             val before = r.bytes
             r.tail = FlvTail(f)

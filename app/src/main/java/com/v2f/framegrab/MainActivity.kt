@@ -296,7 +296,7 @@ class MainActivity : Activity() {
         fun lqText() = "คุณภาพตอนเริ่มอัด: ${Prefs.LIVE_LEVELS[Prefs.liveLevel(this)]}"
         lq = button(lqText(), 0xFF2A2D3A.toInt()) { Prefs.setLiveLevel(this, (Prefs.liveLevel(this) + 1) % 3); lq.text = lqText() }
         gLive.addView(lq, gap(8f))
-        gLive.addView(note("ในไลฟ์ TikTok กดแชร์ → เพิ่มเติม → อัดไลฟ์ (FrameGrab) ปิดจอหรือใช้แอปอื่นได้ หยุดที่แถบแจ้งเตือน แตะตัวเลขความชัด (เช่น 1080p) ในแถบแจ้งเตือนเพื่อเปลี่ยนคุณภาพระหว่างอัด (จะขึ้นไฟล์ใหม่) ไฟล์อยู่ในแกลเลอรี Movies/FrameGrab"), gap(0f))
+        gLive.addView(note("ในไลฟ์ TikTok กดแชร์ → เพิ่มเติม → อัดไลฟ์ (FrameGrab) ปิดจอหรือใช้แอปอื่นได้ หยุดที่แถบแจ้งเตือน แตะตัวเลขความชัด (เช่น 1080p) ในแถบแจ้งเตือนเพื่อเปลี่ยนคุณภาพระหว่างอัด ไฟล์อยู่ในแกลเลอรี Movies/FrameGrab"), gap(0f))
         liveStopBtn = button("หยุดอัดไลฟ์ทั้งหมด", 0xFF9F1239.toInt()) { startService(Intent(this, LiveRecService::class.java).setAction(LiveRecService.ACTION_STOP)); ui.postDelayed({ refresh() }, 800) }
         gLive.addView(liveStopBtn, gap(8f))
         gLive.addView(button("ตั้งแบตเตอรี่เป็น \"ไม่จำกัด\" กันแอปถูกปิดตอนอัด", 0xFF2A2D3A.toInt()) {

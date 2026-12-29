@@ -13,7 +13,10 @@ import java.nio.ByteBuffer
 
 /**
  * รวมไฟล์ดิบของไลฟ์ (.flv หลายท่อน) เป็น MP4 ในแกลเลอรี (Movies/FrameGrab) — ไม่บีบอัดใหม่ คุณภาพเท่าสตรีม
- * ขนาดภาพเปลี่ยนกลางไลฟ์ (เช่น เข้า PK) หรือไฟล์ใหญ่เกิน ~3.5GB = ขึ้นไฟล์ใหม่
+ * TikTok ปรับการเข้ารหัส/ความชัดระหว่างไลฟ์ได้หลายสิบครั้ง (ตามเน็ตของเจ้าของไลฟ์) → ยังเป็นไฟล์เดียว:
+ *   แนบค่าตั้งต้นของภาพ (SPS/PPS) ไว้หน้าภาพเต็มทุกภาพ ตัวเล่นจึงสลับตามได้ และเลื่อนไปตรงไหนก็ได้
+ *   ค่าของเสียงเปลี่ยน → แปลงเสียงทั้งคลิปให้เป็นแบบเดียว (AacJoin)
+ * ขึ้นไฟล์ใหม่เฉพาะเมื่อสัดส่วนภาพเปลี่ยนจริง (ตั้ง ↔ นอน), เปลี่ยนชนิดการเข้ารหัส หรือไฟล์ใหญ่เกิน ~3.5GB
  */
 class LiveMux(private val c: Context, private val owner: String?, private val onProgress: (Int) -> Unit = {}) {
     class Out(val uri: Uri, val ms: Long)
@@ -25,7 +28,27 @@ class LiveMux(private val c: Context, private val owner: String?, private val on
     private var vTrack = -1; private var aTrack = -1
     private var baseUs = -1L; private var lastA = -1L; private var lastV = 0L; private var frames = 0; private var written = 0L
 
+    // สรุปจากการกวาดหัวไฟล์ก่อนรวม
+    private var configs: List<VideoConfig> = emptyList()   // ค่าตั้งต้นของภาพทุกแบบที่เจอ
+    private var manyAudio = false
+    private var join: AacJoin? = null
+    private var opened: VideoConfig? = null
+
+    private fun same(a: VideoConfig, b: VideoConfig): Boolean {
+        val x = a.width.toDouble() / a.height; val y = b.width.toDouble() / b.height
+        return a.hevc == b.hevc && maxOf(x, y) / minOf(x, y) < 1.06      // 320x576 กับ 640x1136 = สัดส่วนเดียวกัน (ปัดตามบล็อก)
+    }
+    private fun scan(files: List<File>) {
+        val v = LinkedHashMap<Int, VideoConfig>(); val a = HashSet<Int>()
+        for (f in files) FlvReader.headers(f) { t ->
+            if (t.kind == FlvReader.Kind.AUDIO_CONFIG) a.add(t.data.contentHashCode())
+            else try { v.getOrPut(t.data.contentHashCode()) { VideoConfig(t.data, t.hevc) } } catch (e: Exception) { }
+        }
+        configs = v.values.toList(); manyAudio = a.size > 1
+    }
+
     fun run(files: List<File>): List<Out> {
+        scan(files)
         val total = files.sumOf { it.length() }.coerceAtLeast(1)
         var before = 0L
         val clock = Clock()
@@ -43,9 +66,9 @@ class LiveMux(private val c: Context, private val owner: String?, private val on
                         when (t.kind) {
                             FlvReader.Kind.VIDEO_CONFIG -> if (vraw == null || !vraw!!.contentEquals(t.data)) {
                                 val v = try { VideoConfig(t.data, t.hevc) } catch (e: Exception) { null }
-                                if (v != null) { close(); vraw = t.data; vcfg = v }
+                                if (v != null) { if (opened?.let { same(it, v) } != true) close(); vraw = t.data; vcfg = v }
                             }
-                            FlvReader.Kind.AUDIO_CONFIG -> if (araw == null || !araw!!.contentEquals(t.data)) { if (araw != null && aTrack >= 0) close(); araw = t.data }
+                            FlvReader.Kind.AUDIO_CONFIG -> araw = t.data
                             FlvReader.Kind.VIDEO -> {
                                 val v = vcfg ?: continue
                                 val ms = clock.at(t.dtsMs)
@@ -53,18 +76,18 @@ class LiveMux(private val c: Context, private val owner: String?, private val on
                                 if (mux == null) { if (!t.key) continue; open(v, araw ?: audioAhead) }
                                 val us = (ms + t.ctsMs) * 1000
                                 if (baseUs < 0) baseUs = us
-                                val b = v.annexB(t.data)
+                                var b = v.annexB(t.data)
+                                if (t.key && configs.size > 1 && b.isNotEmpty()) b = v.csd0 + (v.csd1 ?: FlvReader.EMPTY) + b
                                 if (b.isNotEmpty()) write(vTrack, b, maxOf(0, us - baseUs), if (t.key) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
                                 lastV = maxOf(lastV, us - baseUs); frames++
                             }
                             FlvReader.Kind.AUDIO -> {
                                 val ms = clock.at(t.dtsMs)
                                 if (mux != null && aTrack >= 0 && baseUs >= 0) {
-                                    var us = ms * 1000 - baseUs
+                                    val us = ms * 1000 - baseUs
                                     if (us < 0) continue
-                                    if (us <= lastA) us = lastA + 1
-                                    lastA = us
-                                    write(aTrack, t.data, us, MediaCodec.BUFFER_FLAG_KEY_FRAME)
+                                    val j = join
+                                    if (j != null) araw?.let { j.feed(it, t.data, us) } else sound(t.data, us)
                                 }
                             }
                             else -> {}
@@ -87,6 +110,7 @@ class LiveMux(private val c: Context, private val owner: String?, private val on
     }
 
     private val info = MediaCodec.BufferInfo()
+    private fun sound(b: ByteArray, at: Long) { val us = if (at <= lastA) lastA + 1 else at; lastA = us; write(aTrack, b, us, MediaCodec.BUFFER_FLAG_KEY_FRAME) }
     private fun write(track: Int, b: ByteArray, us: Long, flags: Int) {
         info.set(0, b.size, us, flags)
         mux!!.writeSampleData(track, ByteBuffer.wrap(b), info)
@@ -105,11 +129,18 @@ class LiveMux(private val c: Context, private val owner: String?, private val on
         val p = c.contentResolver.openFileDescriptor(u, "rw") ?: throw IllegalStateException("เปิดไฟล์ในแกลเลอรีไม่ได้")
         pfd = p
         val m = MediaMuxer(p.fileDescriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-        vTrack = m.addTrack(MediaFormat.createVideoFormat(if (v.hevc) MediaFormat.MIMETYPE_VIDEO_HEVC else MediaFormat.MIMETYPE_VIDEO_AVC, v.width, v.height).apply {
+        // ขนาดของคลิป = แบบที่ชัดสุดในไลฟ์นี้ (ช่วงที่ชัดน้อยกว่าขยายให้เท่ากันตอนเล่น)
+        val big = (configs.filter { same(it, v) } + v).maxByOrNull { it.width * it.height }!!
+        opened = v
+        vTrack = m.addTrack(MediaFormat.createVideoFormat(if (v.hevc) MediaFormat.MIMETYPE_VIDEO_HEVC else MediaFormat.MIMETYPE_VIDEO_AVC, big.width, big.height).apply {
             setByteBuffer("csd-0", ByteBuffer.wrap(v.csd0))
             v.csd1?.let { setByteBuffer("csd-1", ByteBuffer.wrap(it)) }
         })
-        aTrack = if (asc != null && asc.size >= 2) {
+        join = null
+        aTrack = if (asc != null && manyAudio) {
+            join = AacJoin { b, us -> if (mux != null) sound(b, us) }
+            m.addTrack(AacJoin.format())
+        } else if (asc != null && asc.size >= 2) {
             val bits = FlvReader.u16(asc, 0)
             val rate = RATES.getOrElse((bits shr 7) and 0xf) { 44100 }; val ch = ((bits shr 3) and 0xf).coerceIn(1, 2)
             m.addTrack(MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, rate, ch).apply { setByteBuffer("csd-0", ByteBuffer.wrap(asc)) })
@@ -119,7 +150,10 @@ class LiveMux(private val c: Context, private val owner: String?, private val on
     }
 
     private fun close() {
+        opened = null
         val m = mux ?: run { discard(); return }
+        try { join?.finish() } catch (e: Exception) { }
+        join = null
         mux = null
         val ok = try { m.stop(); frames > 0 } catch (e: Exception) { false }
         try { m.release() } catch (e: Exception) { }
