@@ -283,25 +283,30 @@ class SettingsActivity : Activity() {
                 addView(TextView(this@SettingsActivity).apply { text = "วันนี้ " + formatDuration(ms); textSize = 12f })
             }
             if (isSelected) FocusPrefs.frictionSummary(this@SettingsActivity, app.pkg).takeIf { it.isNotEmpty() }?.let { t ->
-                addView(TextView(this@SettingsActivity).apply { text = "⚙ $t"; textSize = 12f; setTextColor(0xFF3F51B5.toInt()) })
+                addView(TextView(this@SettingsActivity).apply { text = t; textSize = 12f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setTextColor(0xFF3F51B5.toInt()) })
             }
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
 
         if (isSelected) {
-            row.addView(Button(this).apply {
-                text = "⚙"; textSize = 16f; contentDescription = "เงื่อนไขของ ${app.label}"
-                minWidth = 0; minimumWidth = dp(44)
+            fun iconBtn(res: Int, desc: String) = android.widget.ImageButton(this).apply {
+                setImageResource(res); contentDescription = desc
+                scaleType = ImageView.ScaleType.CENTER
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = dp(12).toFloat(); setColor(0x14000000)
+                }
+            }
+            val lp = { LinearLayout.LayoutParams(dp(46), dp(46)).apply { marginStart = dp(6) } }
+            row.addView(iconBtn(R.drawable.ic_tune, "เงื่อนไขของ ${app.label}").apply {
                 setOnClickListener { showAppFriction(app) }
-            })
-            row.addView(Button(this).apply {
-                text = "วางวิดเจ็ต"; textSize = 12f
+            }, lp())
+            row.addView(iconBtn(R.drawable.ic_widget_drag, "วางวิดเจ็ต ${app.label}").apply {
                 setOnClickListener {
                     if (!FocusWidget.requestPin(this@SettingsActivity, app.pkg)) {
                         startActivity(Intent(this@SettingsActivity, WidgetConfigActivity::class.java)
                             .putExtra(WidgetConfigActivity.EXTRA_PREPIN_PKG, app.pkg))
                     }
                 }
-            })
+            }, lp())
         }
         val cb = CheckBox(this).apply {
             isChecked = isSelected
@@ -464,7 +469,7 @@ class SettingsActivity : Activity() {
         })
         root.addView(TextView(this).apply {
             text = "เปิดแอปที่เลือกในช่วงเวลาที่ตั้ง ทั้งจอจะเป็นขาวดำ ออกจากแอปแล้วกลับเป็นสีปกติ " +
-                "เลือกแอปได้ที่ปุ่ม ⚙ ข้างแต่ละแอป → \"จอเทาตอนใช้แอปนี้\""
+                "เลือกแอปได้ที่ปุ่มปรับค่า ข้างแต่ละแอป → \"จอเทาตอนใช้แอปนี้\""
             textSize = 12f; setPadding(0, 0, 0, dp(6))
         })
 
