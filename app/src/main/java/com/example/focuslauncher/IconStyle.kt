@@ -13,10 +13,10 @@ import android.graphics.Typeface
 
 /** การปรับแต่งไอคอนของวิดเจ็ตแต่ละตัว (แบบ Shortcut Maker) */
 data class IconStyle(
-    val sizePct: Int = 100,          // 50–150
+    val sizePct: Int = 150,          // 50–150
     val label: String? = null,        // null = ใช้ชื่อแอป
     val showLabel: Boolean = true,
-    val shape: Int = SHAPE_ORIGINAL,
+    val shape: Int = SHAPE_ROUNDED,
     val text: String = "",           // ไม่ว่าง = ไอคอนข้อความ/อิโมจิ
 ) {
     companion object {
@@ -32,10 +32,10 @@ data class IconStyle(
         fun load(c: Context, id: Int): IconStyle {
             val p = sp(c)
             return IconStyle(
-                sizePct = p.getInt("w_${id}_size", 100),
+                sizePct = p.getInt("w_${id}_size", 150),
                 label = p.getString("w_${id}_label", null),
                 showLabel = p.getBoolean("w_${id}_showLabel", true),
-                shape = p.getInt("w_${id}_shape", SHAPE_ORIGINAL),
+                shape = p.getInt("w_${id}_shape", SHAPE_ROUNDED),
                 text = p.getString("w_${id}_text", "") ?: "",
             )
         }
