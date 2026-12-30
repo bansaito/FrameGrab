@@ -45,7 +45,7 @@ KEYS = {"inline": "mqa_inline", "inline_stealth": "mqa_inline_stealth",
         "decks_keep_round": "decks_keep_round_set", "due_button": "toolbar_due_button",
         "auto_ignore_move": "auto_start_ignore_mouse_move", "find_replace": "review_find_replace",
         "next_marker": "next_question_marker", "next_fade": "next_marker_fade",
-        "next_scroll": "next_question_scroll", "due_dialog": "set_due_easy_dialog", "due_thai_digits": "set_due_thai_digits",
+        "next_scroll": "next_question_scroll", "due_dialog": "set_due_easy_dialog", "due_thai_digits": "set_due_thai_digits", "due_easy_keys": "set_due_easy_keys",
         "decks_hover_hide": "decks_hover_hide", "decks_keep_unhidden": "decks_keep_unhidden_empty",
         "plus_hint": "plus_hint", "step_presets": "step_presets", "coffee_key": "coffee_p_key", "coffee_ring": "coffee_ring", "coffee_hint": "coffee_key_hint", "menu_key_row": "menu_key_row", "hover_keys": "menu_hover_keys", "reset_preset": "reset_by_preset",
         "auto_ind_row": "auto_ind_row", "auto_ind_bar": "auto_ind_bar", "auto_ind_bubble": "auto_ind_bubble",
@@ -71,7 +71,7 @@ DEFAULT_ON = {"inline", "inline_stealth", "inline_hidebtn", "inline_accordion",
               "deck_tree", "mac_menubar_fix", "mac_emoji_fix", "deck_scroll", "word_split",
               "decks_hide_empty", "decks_hover_hide", "auto_start", "auto_next", "wrong_move", "move_gap", "web_search", "add_alt_enter", "csv_last_deck", "thai_anki_keys", "exam_clean", "row_drag", "row_menu", "row_bksp", "shared_prompt",
               "decks_keep_round", "due_button", "auto_ignore_move", "find_replace", "next_marker",
-              "next_fade", "next_scroll", "due_dialog", "due_thai_digits", "decks_keep_unhidden", "auto_ind_bar", "auto_ind_row", "plus_hint", "step_presets", "reset_preset", "coffee_key", "coffee_ring", "coffee_hint", "hover_keys", "menu_key_row"}
+              "next_fade", "next_scroll", "due_dialog", "due_thai_digits", "due_easy_keys", "decks_keep_unhidden", "auto_ind_bar", "auto_ind_row", "plus_hint", "step_presets", "reset_preset", "coffee_key", "coffee_ring", "coffee_hint", "hover_keys", "menu_key_row"}
 
 
 def on(feature):
@@ -1080,6 +1080,8 @@ OPTIONS = [
      "ระหว่างท่อง ชี้เมาส์ทางขวาของ Sync มีปุ่มโผล่ กดแล้ว Set Due Date ของการ์ดนี้", None),
     ("due_dialog", "Set Due Date: ▲▼ / ลูกกลิ้ง / ปุ่มลัดวัน",
      "หน้าต่าง Set Due Date มีปุ่ม ▲▼ เลื่อนลูกกลิ้งเปลี่ยนเลขได้ และปุ่มลัด วันนี้ 1 7 14 21 30 60 120 180", None),
+    ("due_easy_keys", "หน้าทวน: Shift+D / L = Set Due Date",
+     "กดง่ายกว่า Ctrl+Shift+D (คีย์เดิมยังได้) · แป้นไทยก็ได้ · เปลี่ยนปุ่มได้ใน ⌨ ตั้งคีย์ลัด", None),
     ("due_thai_digits", "ลืมสลับภาษาก็ได้ตัวเลข",
      "ช่อง Set Due Date: พิมพ์ด้วยแป้นไทย ๅ = 1, / = 2, - = 3 … ข = - , + = ! · เลขไทย ๑๒๓ ก็แปลงให้", "due_dialog"),
     ("find_replace", "⌘F / Ctrl+F = ค้นหาและแทนที่ในการ์ด",
@@ -1247,7 +1249,7 @@ CTX_GROUP = "🔍 เมนูคลิกขวา"
 GROUPS = [
     ("📝 การ์ดข้อสอบ", ["inline", "inline_stealth", "inline_hidebtn", "inline_accordion", "click_choice",
                        "next_marker", "next_fade", "next_scroll", "wrong_move", "move_gap", "choice_noframe", "exam_clean", "compact_answer", "split_tool", "word_split"]),
-    ("✏️ ทบทวน / แก้ไข", ["keep_scroll", "edit_here", "deck_tree", "due_button", "due_dialog", "due_thai_digits", "find_replace"]),
+    ("✏️ ทบทวน / แก้ไข", ["keep_scroll", "edit_here", "deck_tree", "due_button", "due_dialog", "due_thai_digits", "due_easy_keys", "find_replace"]),
     (CTX_GROUP, ["web_search", "row_drag", "row_menu", "row_bksp", "shared_prompt"]),
     ("🗂 หน้า Decks", ["decks_hide_empty", "decks_keep_unhidden", "decks_keep_round", "decks_hover_hide", "decks_rounds_only", "deck_scroll", "plus_hint", "step_presets", "reset_preset", "coffee_key", "coffee_ring", "coffee_hint", "hover_keys", "menu_key_row",
                       "auto_start", "auto_ind_row", "auto_ind_bar", "auto_ind_bubble", "auto_ind_toolbar", "auto_ind_pill",

@@ -51,6 +51,7 @@
     "csv_import_last_deck": true,
     "move_gap_8_lines": true,
     "set_due_thai_digits": true,
+    "set_due_easy_keys": true,
     "exam_clean": true,
     "right_click_row_menu": true,
     "right_click_row_backspace": true,

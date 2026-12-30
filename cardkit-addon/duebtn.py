@@ -200,3 +200,17 @@ def _patch_due_dialog():
 
 
 _patch_due_dialog()
+
+
+# ---- คีย์ลัดง่าย ๆ ในหน้าทวน: Shift+D / L = Set Due Date (ตั้งได้ใน ⌨ ตั้งคีย์ลัด)
+def _due_shortcuts(state, shortcuts):
+    if state != "review" or not on("due_easy_keys"):
+        return
+    from . import shortcuts as SC
+    have = {str(k).lower() for k, _f in shortcuts}
+    for key in SC.get("set_due"):
+        if key.lower() not in have:
+            shortcuts.append((key, lambda: mw.reviewer.on_set_due()))
+
+
+gui_hooks.state_shortcuts_will_change.append(_due_shortcuts)
