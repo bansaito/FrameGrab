@@ -47,6 +47,7 @@
     "menu_hover_keys": true,
     "right_click_row_drag": true,
     "add_alt_enter": true,
+    "thai_anki_shortcuts": true,
     "csv_import_last_deck": true,
     "move_gap_8_lines": true,
     "set_due_thai_digits": true,

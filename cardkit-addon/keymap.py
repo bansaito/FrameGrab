@@ -131,6 +131,27 @@ def _cmd_shortcut(ev, t):
     return False
 
 
+def _anki_shortcut(key, ev):
+    """แป้นไทย: ปุ่มเดียว (ไม่มี Ctrl) ที่ Anki ผูกไว้ เช่น D → ไปหน้า Decks · คืนฟังก์ชันที่จะเรียก"""
+    try:
+        from .mqa import on
+        if not on("thai_anki_keys"):
+            return None
+    except Exception:
+        pass
+    from aqt.qt import QApplication, QKeySequence, QLineEdit, QPlainTextEdit, QShortcut, QTextEdit
+    if isinstance(QApplication.focusWidget(), (QLineEdit, QTextEdit, QPlainTextEdit)):
+        return None                              # กำลังพิมพ์ในช่อง
+    if mw.state == "review" and getattr(mw.reviewer, "typeCorrect", None):
+        return None                              # การ์ดพิมพ์คำตอบ: ให้พิมพ์ไทยได้ตามปกติ
+    name = ("Shift+" + key) if ev.modifiers() & Qt.KeyboardModifier.ShiftModifier else key
+    want = QKeySequence(name)
+    for sc in mw.findChildren(QShortcut):
+        if sc.isEnabled() and sc.key().matches(want) == QKeySequence.SequenceMatch.ExactMatch:
+            return sc.activated.emit
+    return None
+
+
 class _Filter(QObject):
     def eventFilter(self, obj, ev):
         t = ev.type()
@@ -162,6 +183,8 @@ class _Filter(QObject):
                 fn = _handlers.get((mw.state, "Shift+" + key))
             if fn is None and key:
                 fn = _handlers.get((mw.state, key))
+            if fn is None and key:
+                fn = _anki_shortcut(key, ev)     # คีย์ลัดของ Anki เอง (D = Decks, A = Add, B = Browse …)
             if fn is None:
                 return False
             if t == QEvent.Type.ShortcutOverride:

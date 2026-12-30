@@ -88,6 +88,8 @@
 
 **csv_import_last_deck** – Import CSV: เริ่มที่ deck ที่ import ล่าสุด (true/false)
 
+**thai_anki_shortcuts** – คีย์ลัดของ Anki (D, A, B …) ใช้ได้แม้แป้นเป็นไทย (true/false)
+
 **add_alt_enter** – หน้า Add: Alt+Enter = Add (Mac: ⌥/control+Enter ด้วย) (true/false)
 
 **right_click_row_drag** – เมนูคลิกขวา: ลากเลขบรรทัดเพื่อย้าย (true/false)
