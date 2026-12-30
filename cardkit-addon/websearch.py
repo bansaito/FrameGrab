@@ -113,13 +113,15 @@ def build_url(url, prompt, text, a=None):
             q.append(("ckmode", a["mode"]))
         if a.get("think"):
             q.append(("ckthink", a["think"]))
-    full = urlunsplit((sp.scheme, sp.netloc, sp.path, urlencode(q), sp.fragment))
-    if k == "prompt" and len(full) > LONG_URL:
-        # prompt ยาว → Google ตอบ Error 400 (ลิงก์ยาวเกิน) · ย้ายไปไว้หลัง # (ไม่ถูกส่งไปเซิร์ฟเวอร์ ส่วนเสริมอ่านเอง)
-        q = [(x, y) for x, y in q if x != "prompt"]
-        frag = urlencode([("ckprompt", prompt)])
+    if k == "prompt":
+        # Gemini: ใส่ทั้งหมดไว้หลัง # เสมอ
+        #  · ส่วนเสริมอื่น (เช่น Superpower) อ่าน ?prompt= แล้วกดส่งเองก่อน → ของเราไปเปลี่ยนโมเดลทับ = คำตอบถูกหยุด
+        #  · prompt ยาว ไม่โดน Google ตอบ Error 400
+        ck = [(x, y) for x, y in q if x in ("prompt", "ckmode", "ckthink")]
+        q = [(x, y) for x, y in q if x not in ("prompt", "ckmode", "ckthink")]
+        frag = urlencode([("ckprompt" if x == "prompt" else x, y) for x, y in ck])
         return urlunsplit((sp.scheme, sp.netloc, sp.path, urlencode(q), frag))
-    return full
+    return urlunsplit((sp.scheme, sp.netloc, sp.path, urlencode(q), sp.fragment))
 
 
 LONG_URL = 3000          # เกินนี้ย้าย prompt ไปไว้หลัง # (Google รับลิงก์ยาวได้จำกัด)
@@ -146,7 +148,7 @@ def _run(a, text):
     if a.get("copy"):
         QApplication.clipboard().setText(prompt)
     url = build_url(a.get("url"), prompt, text, a)
-    if url and "#ckprompt=" in url and not a.get("copy"):
+    if url and "#ckprompt=" in url and len(url) > LONG_URL and not a.get("copy"):
         QApplication.clipboard().setText(prompt)     # กันพลาด: ส่วนเสริมรุ่นเก่ายังอ่าน # ไม่เป็น → วางเองได้
     if url:
         openLink(QUrl(url))

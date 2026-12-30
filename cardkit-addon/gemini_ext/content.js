@@ -236,12 +236,12 @@
     for (var round = 0; round < 3; round++) {
       var bad = false;
       for (var i = 0; i < wants.length; i++) {
-        if (userTouched) { await closeMenus(); return; }          // ผู้ใช้เลือกเอง = ใช้ตามผู้ใช้
+        if (userTouched || alreadySent()) { await closeMenus(); return; }   // ผู้ใช้เลือกเอง / ส่งไปแล้ว = ไม่แตะ
         var ok = wants[i][0];
         if (ok()) continue;
         var res = await wants[i][1]();
         if (res === 'clicked') {
-          await until(function () { return userTouched || ok(); }, 6000);
+          await until(function () { return userTouched || ok(); }, 3000);
           if (ok()) continue;
           if (i === 1 && (!shownLevel() || wantThink === 'off' || wantThink === 'auto')) { levelDone = true; continue; }
         }
@@ -258,9 +258,25 @@
   });
   var applying = false;
 
+  // ส่งไปแล้วหรือยัง (ส่วนเสริมอื่นกดส่งก่อนเรา) → ไม่แตะโมเดล ไม่ส่งซ้ำ หยุดวงแหวน
+  var head = norm(text).slice(0, 40);
+  function sameQueries() {
+    var qs = document.querySelectorAll('user-query'), n = 0;
+    for (var i = 0; i < qs.length; i++) if (norm(qs[i].innerText || '').indexOf(head) >= 0) n++;
+    return n;
+  }
+  var baseQ = 0;                            // นับตั้งแต่เปิดหน้า (ยังไม่มีแชทเก่าโผล่)
+  function alreadySent() {
+    if (sameQueries() > baseQ) return true;
+    var b = find(SEND);
+    if (b && !isSend(b)) return true;       // ปุ่มกลายเป็น ■ หยุด = กำลังตอบ
+    return false;
+  }
+
   var sent = false;
   function trySend(left) {
     if (sent) return;
+    if (alreadySent()) { sent = true; hideUI(); return; }
     if (busy()) { setTimeout(function () { trySend(left); }, 250); return; }   // พักไว้ ไม่นับรอบ
     var ed = find(EDITOR);
     if (!has(ed)) {                         // ช่องถูกวาดใหม่ ข้อความหาย → เติมใหม่
@@ -288,6 +304,7 @@
       if (ed && busy()) { setTimeout(wait, 200); return; }   // ผู้ใช้กำลังเลือกในเมนู → รอก่อน
       if (ed && (now - last > 1200 || now - t0 > 15000)) {
         mo.disconnect();
+        if (alreadySent()) { sent = true; hideUI(); return; }    // ส่วนเสริมอื่นส่งไปแล้ว → ไม่เติมซ้ำ
         insert(ed);
         var go = function () {
           if (opt.autoSend) trySend(30);
@@ -297,8 +314,9 @@
           // รอส่วนเสริมอื่น (เช่น Superpower) สลับโมเดลเริ่มต้นให้เสร็จก่อน แล้วค่อยตั้งของเรา
           applying = true;
           setTimeout(function () {
-            applySettings().catch(function () {}).then(function () {
+            (alreadySent() ? Promise.resolve() : applySettings()).catch(function () {}).then(function () {
               applying = false;
+              if (alreadySent()) { sent = true; hideUI(); return; }
               var e = find(EDITOR); if (e && !has(e)) insert(e);
               setTimeout(go, 300);
             });
