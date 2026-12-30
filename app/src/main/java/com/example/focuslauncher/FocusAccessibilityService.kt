@@ -22,6 +22,7 @@ class FocusAccessibilityService : AccessibilityService() {
     private val ticker = object : Runnable {
         override fun run() {
             currentPkg?.let { checkTimeUp(it) }
+            GrayMode.refresh(this@FocusAccessibilityService) // เข้า/ออกช่วงเวลาจอเทา
             handler.postDelayed(this, 5_000)
         }
     }
@@ -41,13 +42,14 @@ class FocusAccessibilityService : AccessibilityService() {
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
 
-        if (pkg in homePackages) { currentPkg = null; return } // กลับหน้าโฮมแล้ว = เลิกใช้
+        if (pkg in homePackages) { currentPkg = null; GrayMode.onForeground(this, null); return } // กลับหน้าโฮมแล้ว = เลิกใช้
         if (pkg == packageName) { currentPkg = pkg; return }
         // ข้ามแผงแจ้งเตือน/คีย์บอร์ด และหน้าต่างระบบที่ไม่มีไอคอนแอป
         if (packageManager.getLaunchIntentForPackage(pkg) == null) return
 
         val changed = pkg != currentPkg
         currentPkg = pkg
+        if (pkg != GrayMode.currentPkg(this)) GrayMode.onForeground(this, pkg) // จอเทาเฉพาะแอป
         if (changed) onAppOpened(pkg)
     }
 
@@ -84,6 +86,7 @@ class FocusAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         handler.removeCallbacks(ticker)
+        GrayMode.applyGray(this, false) // ปิดการตรวจจับแล้ว อย่าให้จอค้างเป็นสีเทา
         super.onDestroy()
     }
 }

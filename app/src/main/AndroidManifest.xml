@@ -6,6 +6,11 @@
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
 
+    <!-- จอเทาเฉพาะแอป: ให้สิทธิ์ผ่าน ADB ครั้งเดียว (adb shell pm grant ... WRITE_SECURE_SETTINGS) -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <!-- ให้ลอนเชอร์มองเห็นแอปทั้งหมดที่มีไอคอนบนหน้าโฮม -->
     <queries>
         <intent>
@@ -87,6 +92,9 @@
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
             </intent-filter>
         </activity>
+
+        <!-- ปุ่มบนการแจ้งเตือนจอเทา -->
+        <receiver android:name=".GrayReceiver" android:exported="false" />
 
         <!-- ตรวจว่าแอปไหนอยู่หน้าจอ -->
         <service

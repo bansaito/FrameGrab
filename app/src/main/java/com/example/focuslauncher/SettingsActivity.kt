@@ -45,6 +45,8 @@ class SettingsActivity : Activity() {
 
     private lateinit var root: LinearLayout
     private lateinit var a11yStatus: TextView
+    private lateinit var grayCard: LinearLayout
+    private lateinit var grayPerm: TextView
     private lateinit var usageRow: LinearLayout
     private lateinit var selectedCard: LinearLayout
     private lateinit var popularBox: LinearLayout
@@ -75,6 +77,9 @@ class SettingsActivity : Activity() {
             "✅ การตรวจจับแอปเปิดอยู่ (เตือนได้แม้เปิดจากการแจ้งเตือน และพากลับหน้าโฮมเมื่อครบ 5 นาที)"
         else
             "⚠️ ยังไม่ได้เปิดการตรวจจับแอป: ตอนนี้จะเตือนเฉพาะเมื่อแตะไอคอนโฟกัส และจะไม่พากลับหน้าโฮมเมื่อครบ 5 นาที"
+        renderGrayCard()
+        grayPerm.text = if (GrayMode.hasPermission(this)) "✅ ให้สิทธิ์ปรับสีจอแล้ว"
+            else "⚠️ ยังไม่ได้ให้สิทธิ์ปรับสีจอ: เสียบสาย USB กับคอม (เปิด USB debugging) แล้วรันคำสั่งนี้ครั้งเดียว"
         usage = loadUsageToday()
         usageRow.visibility = if (hasUsageAccess()) View.GONE else View.VISIBLE
         renderLists()
@@ -87,6 +92,18 @@ class SettingsActivity : Activity() {
                 "แอปเหล่านั้นจะกลายเป็นสีเทาบนหน้าโฮม และเมื่อกดเข้าไปจะมีหน้าต่างเตือน " +
                 "แต่ยังเลือกใช้ต่อได้อีก 5 นาที"
             textSize = 14f; setPadding(0, dp(12), 0, dp(16))
+        })
+
+        // การ์ด "ยกเว้นรอบนี้" ของจอเทา (แสดงเฉพาะตอนโหมดจอเทากำลังทำงาน)
+        grayCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(18).toFloat(); setColor(0xFFEEEEFB.toInt())
+            }
+        }
+        root.addView(grayCard, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(12)
         })
 
         root.addView(Switch(this).apply {
@@ -142,6 +159,9 @@ class SettingsActivity : Activity() {
                 })
             }
         }
+
+        // ---------- จอเทาเฉพาะแอป ----------
+        buildGraySection()
 
         // ---------- แอปที่ทำให้เสียสมาธิ ----------
         root.addView(TextView(this).apply {
@@ -402,6 +422,12 @@ class SettingsActivity : Activity() {
             setOnCheckedChangeListener { _, on -> FocusPrefs.setReasonOn(this@SettingsActivity, pkg, on) }
             setPadding(0, dp(8), 0, dp(8))
         })
+        box.addView(Switch(this).apply {
+            text = "จอเทาตอนใช้แอปนี้ (ตามช่วงเวลาที่ตั้ง)"; textSize = 15f
+            isChecked = GrayMode.appOn(this@SettingsActivity, pkg)
+            setOnCheckedChangeListener { _, on -> GrayMode.setAppOn(this@SettingsActivity, pkg, on) }
+            setPadding(0, dp(8), 0, dp(8))
+        })
         val opens = FocusPrefs.opensToday(this, pkg)
         val reasons = FocusPrefs.reasonsToday(this, pkg)
         box.addView(TextView(this).apply {
@@ -416,5 +442,148 @@ class SettingsActivity : Activity() {
             .setPositiveButton("เสร็จ") { _, _ -> renderLists() }
             .setOnDismissListener { renderLists() }
             .show()
+    }
+
+    // ---------- จอเทาเฉพาะแอป ----------
+    private fun buildGraySection() {
+        root.addView(TextView(this).apply {
+            text = "จอเทาเฉพาะแอป"; textSize = 14f; setPadding(0, dp(24), 0, dp(4))
+        })
+        root.addView(Switch(this).apply {
+            text = "เปิดโหมดจอเทา"; textSize = 16f
+            isChecked = GrayMode.isOn(this@SettingsActivity)
+            setOnCheckedChangeListener { _, on ->
+                if (on && android.os.Build.VERSION.SDK_INT >= 33 &&
+                    checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7)
+                }
+                GrayMode.setOn(this@SettingsActivity, on)
+                renderGrayCard()
+            }
+            setPadding(0, dp(4), 0, dp(4))
+        })
+        root.addView(TextView(this).apply {
+            text = "เปิดแอปที่เลือกในช่วงเวลาที่ตั้ง ทั้งจอจะเป็นขาวดำ ออกจากแอปแล้วกลับเป็นสีปกติ " +
+                "เลือกแอปได้ที่ปุ่ม ⚙ ข้างแต่ละแอป → \"จอเทาตอนใช้แอปนี้\""
+            textSize = 12f; setPadding(0, 0, 0, dp(6))
+        })
+
+        grayPerm = TextView(this).apply { textSize = 12f; setPadding(0, dp(4), 0, dp(4)) }
+        root.addView(grayPerm)
+        root.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(TextView(this@SettingsActivity).apply {
+                text = GrayMode.ADB_COMMAND; textSize = 11f; typeface = android.graphics.Typeface.MONOSPACE
+                setTextIsSelectable(true)
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(Button(this@SettingsActivity).apply {
+                text = "คัดลอก"; textSize = 12f
+                setOnClickListener {
+                    val cm = getSystemService(android.content.ClipboardManager::class.java)
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("adb", GrayMode.ADB_COMMAND))
+                    Toast.makeText(this@SettingsActivity, "คัดลอกคำสั่งแล้ว", Toast.LENGTH_SHORT).show()
+                }
+            })
+        })
+
+        // วัน
+        val dayRow = LinearLayout(this).apply { setPadding(0, dp(8), 0, dp(4)) }
+        val names = listOf(2 to "จ", 3 to "อ", 4 to "พ", 5 to "พฤ", 6 to "ศ", 7 to "ส", 1 to "อา")
+        val btns = mutableMapOf<Int, Button>()
+        fun paint() {
+            val d = GrayMode.days(this)
+            btns.forEach { (k, b) ->
+                b.background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = dp(14).toFloat()
+                    setColor(if (k in d) 0xFF3F51B5.toInt() else 0x00000000)
+                    setStroke(dp(1), if (k in d) 0xFF3F51B5.toInt() else 0xFFC5C6D0.toInt())
+                }
+                b.setTextColor(if (k in d) 0xFFFFFFFF.toInt() else 0xFF1B1B1F.toInt())
+            }
+        }
+        names.forEach { (k, n) ->
+            val b = Button(this).apply {
+                text = n; textSize = 12f; isAllCaps = false; minWidth = 0; minimumWidth = 0
+                minHeight = 0; minimumHeight = 0; setPadding(0, dp(6), 0, dp(6)); stateListAnimator = null
+                setOnClickListener {
+                    val d = GrayMode.days(this@SettingsActivity).toMutableSet()
+                    if (k in d) d.remove(k) else d.add(k)
+                    GrayMode.setDays(this@SettingsActivity, d); paint(); renderGrayCard()
+                }
+            }
+            btns[k] = b
+            dayRow.addView(b, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(2), 0, dp(2), 0) })
+        }
+        paint()
+        root.addView(dayRow)
+
+        // เวลา
+        val timeRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        val startBtn = Button(this); val endBtn = Button(this)
+        fun label() {
+            startBtn.text = "เริ่ม " + GrayMode.fmt(GrayMode.start(this))
+            endBtn.text = "ถึง " + GrayMode.fmt(GrayMode.end(this))
+        }
+        fun pick(isStart: Boolean) {
+            val cur = if (isStart) GrayMode.start(this) else GrayMode.end(this)
+            android.app.TimePickerDialog(this, { _, h, m ->
+                val v = h * 60 + m
+                if (isStart) GrayMode.setTimes(this, v, GrayMode.end(this)) else GrayMode.setTimes(this, GrayMode.start(this), v)
+                label(); renderGrayCard()
+            }, cur / 60, cur % 60, true).show()
+        }
+        startBtn.setOnClickListener { pick(true) }
+        endBtn.setOnClickListener { pick(false) }
+        label()
+        timeRow.addView(startBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        timeRow.addView(endBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        root.addView(timeRow)
+        root.addView(TextView(this).apply {
+            text = "เวลาเริ่มเท่ากับเวลาสิ้นสุด = ทั้งวัน · ข้ามเที่ยงคืนได้ เช่น 22:00–06:00"
+            textSize = 12f; setPadding(0, dp(2), 0, dp(4))
+        })
+    }
+
+    /** การ์ดบนสุด: ยกเว้นรอบนี้ (ไม่บันทึก) + ปิดจอเทาเดี๋ยวนี้ */
+    private fun renderGrayCard() {
+        grayCard.removeAllViews()
+        val inRound = GrayMode.isOn(this) && GrayMode.roundId(this) != null
+        grayCard.visibility = if (inRound) View.VISIBLE else View.GONE
+        if (!inRound) return
+        val off = GrayMode.isOffThisRound(this)
+        grayCard.addView(TextView(this).apply {
+            text = if (off) "จอเทา: ปิดรอบนี้แล้ว (รอบหน้าเปิดเอง)" else "จอเทาทำงานอยู่ ถึง ${GrayMode.endText(this@SettingsActivity)}"
+            textSize = 14f; setTextColor(0xFF3F51B5.toInt())
+        })
+        if (!off) {
+            grayCard.addView(TextView(this).apply {
+                text = "ยกเว้นรอบนี้ (ไม่บันทึก)"; textSize = 13f; setPadding(0, dp(8), 0, dp(2))
+            })
+            val ex = GrayMode.tempExceptions(this)
+            if (ex.isEmpty()) {
+                grayCard.addView(TextView(this).apply {
+                    text = "ยังไม่มี · กด \"คืนสีแอปนี้รอบนี้\" ที่การแจ้งเตือนระหว่างใช้แอป"; textSize = 12f
+                })
+            }
+            ex.forEach { pkg ->
+                val name = apps.firstOrNull { it.pkg == pkg }?.label ?: pkg
+                grayCard.addView(LinearLayout(this).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    addView(TextView(this@SettingsActivity).apply { text = name; textSize = 15f },
+                        LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                    addView(Button(this@SettingsActivity).apply {
+                        text = "×"; textSize = 16f; minWidth = 0; minimumWidth = dp(44)
+                        setOnClickListener { GrayMode.removeTempException(this@SettingsActivity, pkg); renderGrayCard() }
+                    })
+                })
+            }
+        }
+        grayCard.addView(Button(this).apply {
+            text = if (off) "เปิดจอเทาอีกครั้ง" else "ปิดจอเทาเดี๋ยวนี้"
+            setOnClickListener {
+                if (off) GrayMode.resumeThisRound(this@SettingsActivity) else GrayMode.offThisRound(this@SettingsActivity)
+                renderGrayCard()
+            }
+        })
     }
 }

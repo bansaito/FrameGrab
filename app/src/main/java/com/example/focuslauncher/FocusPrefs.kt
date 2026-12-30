@@ -34,6 +34,7 @@ object FocusPrefs {
         if (waitOn(c, pkg)) "รอ ${waitSeconds(c, pkg)} วิ" else null,
         if (limitOn(c, pkg)) "${limitPerDay(c, pkg)} ครั้ง/วัน" else null,
         if (reasonOn(c, pkg)) "เลือกเหตุผล" else null,
+        if (GrayMode.appOn(c, pkg)) "จอเทา" else null,
     ).joinToString(" · ")
 
     /** วันใหม่เริ่ม 08:30 (เปิดดึกๆ ยังนับเป็นวันเดิม) */
