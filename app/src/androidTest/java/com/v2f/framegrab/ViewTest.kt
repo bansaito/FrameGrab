@@ -73,9 +73,10 @@ class ViewTest {
         FrameStore.clear(c); val bmp = android.graphics.Bitmap.createBitmap(270, 480, android.graphics.Bitmap.Config.ARGB_8888)
         for (k in 0 until 40) { bmp.eraseColor(android.graphics.Color.HSVToColor(floatArrayOf(k * 9f, 0.6f, 0.8f))); FrameStore.save(c, bmp, 's', k * 100L) }
         fun open() { c.startActivity(Intent(c, ViewerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)); wait("เปิด", 8) { viewer() != null && st()!!.endsWith("/40") }; Thread.sleep(900) }
-        open(); val s = box("เลื่อนดูภาพ")
-        var nav = 0; var full = 0; ins.runOnMainSync { val w = viewer()!!.window.decorView; nav = w.rootWindowInsets.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom; full = w.height }
-        println("view nav=$nav full=$full bar=${s.bottom}"); assertTrue("แถบปุ่มระบบบังบาร์", nav > 0 && s.bottom <= full - nav)
+        open(); val dv = viewer()!!.window.decorView; val nav = (48 * c.resources.displayMetrics.density).toInt()
+        // จำลองแถบปุ่มระบบ ■ ● ◀ สูง 48dp (เครื่องจำลองไม่มี)
+        ins.runOnMainSync { dv.dispatchApplyWindowInsets(android.view.WindowInsets.Builder(dv.rootWindowInsets).setInsets(android.view.WindowInsets.Type.navigationBars(), android.graphics.Insets.of(0, 0, 0, nav)).build()) }; Thread.sleep(500)
+        val s = box("เลื่อนดูภาพ"); println("view nav=$nav full=${dv.height} bar=$s"); assertTrue("แถบปุ่มระบบบังบาร์", s.bottom <= dv.height - nav && s.bottom > dv.height - nav * 2)
         shot("v_saved")
         val y = s.centerY(); val mid = s.left + s.width() * 7 / 10; val dp = c.resources.displayMetrics.density
         fun ev(a: String, x: Int) { sh("input motionevent $a $x $y"); Thread.sleep(120) }

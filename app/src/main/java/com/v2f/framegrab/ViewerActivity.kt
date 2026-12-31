@@ -211,8 +211,9 @@ class ViewerActivity : Activity() {
             onPick = { p -> val k = p.coerceIn(0, maxOf(0, frames.size - 1)); if (k != idx) show(k, fast = true); scrubNum.text = "${k + 1} / ${frames.size}" }
         }
         scrub = LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8f), dp(4f), dp(16f), dp(4f)); setOnClickListener { }
+            gravity = Gravity.CENTER_VERTICAL; setOnClickListener { }
             background = android.graphics.drawable.InsetDrawable(GradientDrawable().apply { setColor(0x99000000.toInt()); cornerRadius = dp(18f).toFloat() }, 0, dp(11f), 0, dp(11f))   // เห็นบาง 36dp แต่แตะได้สูง 58dp
+            setPadding(dp(8f), dp(4f), dp(16f), dp(4f))   // หลังตั้งพื้นหลัง (InsetDrawable เขียนทับระยะขอบ)
             addView(scrubBar, LinearLayout.LayoutParams(0, dp(50f), 1f)); addView(scrubNum)
             visibility = View.GONE
         }
