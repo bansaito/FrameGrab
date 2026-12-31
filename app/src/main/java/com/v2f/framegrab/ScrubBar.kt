@@ -11,7 +11,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sign
 
-/** บาร์เลื่อนภาพ จุดเล็ก โตขึ้นตอนจับ: แตะ = ภาพนิ่ง ลากแล้วค่อยเลื่อนต่อจากภาพเดิม (still ปิด = แตะตรงไหนไปภาพตรงนั้น) */
+/** บาร์เลื่อนภาพ หน้าตาเหมือนส่วนเสริม: แตะ = ภาพนิ่ง ลากแล้วค่อยเลื่อนต่อจากภาพเดิม (still ปิด = แตะตรงไหนไปภาพตรงนั้น) */
 class ScrubBar(c: Context) : View(c) {
     var max = 0; set(v) { field = maxOf(0, v); progress = progress; invalidate() }
     var progress = 0; set(v) { field = v.coerceIn(0, max); invalidate() }
@@ -20,20 +20,17 @@ class ScrubBar(c: Context) : View(c) {
     var onPick: (Int) -> Unit = {}
 
     private val d = resources.displayMetrics.density
-    private val kw = 24 * d; private var r = 6.5f * d
-    private var anim: android.animation.ValueAnimator? = null
-    private fun grow(on: Boolean) {
-        anim?.cancel(); anim = android.animation.ValueAnimator.ofFloat(r, (if (on) 12f else 6.5f) * d).apply { duration = 120; addUpdateListener { r = it.animatedValue as Float; invalidate() }; start() }
-    }
+    private val r = 8 * d; private val kw = r * 2
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val span get() = maxOf(1f, width - kw)
     private var held = false; private var going = false; private var id = 0; private var x0 = 0f; private var v0 = 0f
 
     override fun onDraw(k: Canvas) {
-        val y = height / 2f; val h = 2f * d; val x = kw / 2 + if (max > 0) span * progress / max else 0f
-        p.color = 0x99FFFFFF.toInt(); k.drawRoundRect(0f, y - h, width.toFloat(), y + h, h, h, p)
-        p.color = 0xFF8AB4F8.toInt(); k.drawRoundRect(0f, y - h, x, y + h, h, h, p)
-        k.drawCircle(x, y, r, p)
+        val y = height / 2f; val h = 4 * d; val x = r + if (max > 0) span * progress / max else 0f; val o = 0.5f * d
+        // รางเทาเข้มมีขอบ + ส่วนที่ผ่านแล้วสีฟ้า + จุดกลม (หน้าตาเดียวกับแถบเลื่อนในส่วนเสริม)
+        p.style = Paint.Style.FILL; p.color = 0xFF3B3B3B.toInt(); k.drawRoundRect(o, y - h + o, width - o, y + h - o, h, h, p)
+        p.style = Paint.Style.STROKE; p.strokeWidth = d; p.color = 0xFF858585.toInt(); k.drawRoundRect(o, y - h + o, width - o, y + h - o, h, h, p)
+        p.style = Paint.Style.FILL; p.color = 0xFF8AB4F8.toInt(); k.drawRoundRect(0f, y - h, x + h, y + h, h, h, p); k.drawCircle(x, y, r, p)
     }
     private fun pick(v: Int) { if (v != progress) { progress = v; onPick(v) } }
     private fun jump(x: Float) = pick(((x - kw / 2) / span * max).roundToInt().coerceIn(0, max))
@@ -43,7 +40,7 @@ class ScrubBar(c: Context) : View(c) {
             MotionEvent.ACTION_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
                 held = true; going = !still(); id = e.getPointerId(0); x0 = e.x; v0 = progress.toFloat()
-                grow(true); onGrab(true); if (going) jump(e.x)
+                onGrab(true); if (going) jump(e.x)
             }
             MotionEvent.ACTION_MOVE -> if (held) {
                 val i = e.findPointerIndex(id); if (i < 0) return true
@@ -63,7 +60,7 @@ class ScrubBar(c: Context) : View(c) {
         }
         return true
     }
-    private fun release() { if (held) { held = false; grow(false); onGrab(false) } }
+    private fun release() { if (held) { held = false; onGrab(false) } }
     override fun onDetachedFromWindow() { release(); super.onDetachedFromWindow() }
 
     // TalkBack: เลื่อนทีละภาพได้

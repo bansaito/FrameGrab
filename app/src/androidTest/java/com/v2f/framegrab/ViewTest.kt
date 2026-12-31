@@ -30,12 +30,13 @@ class ViewTest {
     private fun box(t: String): android.graphics.Rect { val e = System.currentTimeMillis() + 4000; while (true) { find(t)?.let { n -> return android.graphics.Rect().also { n.getBoundsInScreen(it) } }; if (System.currentTimeMillis() > e) throw AssertionError("ไม่เจอ '$t' ใน ${nodes().mapNotNull { it.text ?: it.contentDescription }}"); Thread.sleep(150) } }
     private fun tap(t: String) { val r = box(t); sh("input tap ${r.centerX()} ${r.centerY()}"); Thread.sleep(500) }
     private fun hold(t: String, ms: Int) { val r = box(t); sh("input swipe ${r.centerX()} ${r.centerY()} ${r.centerX()} ${r.centerY()} $ms"); Thread.sleep(400) }
+    private fun android.view.View.findArrow(d: Int): android.view.View { val o = ArrayList<android.view.View>(); findViewsWithText(o, if (d < 0) "‹" else "›", android.view.View.FIND_VIEWS_WITH_TEXT); return o.first() }
     private fun files() = FrameStore.list(c, true)
 
     @Before fun ready() {
         sh("input keyevent KEYCODE_WAKEUP"); sh("wm dismiss-keyguard"); sh("input keyevent KEYCODE_HOME")
         c.getSharedPreferences("framegrab", Context.MODE_PRIVATE)
-        Prefs.setVHoldDrag(c, true); Prefs.setVFade(c, false); Prefs.setVLive(c, true); Prefs.setVScrub(c, true); Prefs.setVScrubStill(c, true); Prefs.setVHoldNum(c, true); Prefs.setVHoldSpeed(c, 7); Prefs.setVHoldStep(c, 1); Prefs.setExtractEvery(c, 0.1); Prefs.setNameFromScreen(c, false)
+        Prefs.setVHoldDrag(c, true); Prefs.setVFade(c, false); Prefs.setVLive(c, true); Prefs.setVScrub(c, true); Prefs.setVScrubStill(c, true); Prefs.setVArrowTouch(c, true); Prefs.setVHoldNum(c, true); Prefs.setVHoldSpeed(c, 7); Prefs.setVHoldStep(c, 1); Prefs.setExtractEvery(c, 0.1); Prefs.setNameFromScreen(c, false)
     }
     private fun start(): Int {
         val f = File(c.cacheDir, "v.mp4"); ins.context.assets.open("v.mp4").use { i -> f.outputStream().use { i.copyTo(it) } }
@@ -80,9 +81,12 @@ class ViewTest {
         shot("v_saved")
         val y = s.centerY(); val mid = s.left + s.width() * 7 / 10; val dp = c.resources.displayMetrics.density
         fun ev(a: String, x: Int) { sh("input motionevent $a $x $y"); Thread.sleep(120) }
-        tap("›"); tap("›"); assertEquals(2, idx())
+        val ab = dv.findArrow(1); fun al() = dv.findArrow(-1).alpha to ab.alpha
+        assertEquals("เปิดมา ไม่เห็นปุ่ม", 0.01f to 0.01f, al()); tap("›"); assertEquals(1, idx()); assertEquals("เห็นฝั่งขวา", 0.01f to 1f, al()); tap("›"); assertEquals(2, idx())
+        shot("v_saved"); sh("input tap ${dv.width / 2} ${dv.height / 3}"); Thread.sleep(500); assertEquals("แตะกลาง = หาย", 0.01f to 0.01f, al()); sh("input tap ${dv.width / 2} ${dv.height / 3}"); Thread.sleep(500)
+        tap("‹"); assertEquals(1, idx()); assertEquals("เห็นฝั่งซ้าย", 1f to 0.01f, al()); tap("›"); assertEquals(2, idx())
         ev("DOWN", mid); Thread.sleep(900); assertEquals("แตะค้างต้องนิ่ง", 2, idx()); ev("MOVE", (mid + 4 * dp).toInt()); assertEquals("นิ้วสั่น", 2, idx())
-        ev("MOVE", (mid + 40 * dp).toInt()); Thread.sleep(300); val r1 = idx(); shot("v_saved"); Thread.sleep(700); assertEquals("หยุดนิ้ว ภาพหยุด", r1, idx()); println("view cap drag 2 → $r1"); assertTrue(r1 in 6..14)
+        ev("MOVE", (mid + 40 * dp).toInt()); Thread.sleep(300); val r1 = idx(); Thread.sleep(700); assertEquals("หยุดนิ้ว ภาพหยุด", r1, idx()); println("view cap drag 2 → $r1"); assertTrue(r1 in 6..20)
         ev("MOVE", s.left + 2); assertEquals(0, idx()); ev("MOVE", (s.left + 40 * dp).toInt()); Thread.sleep(200); assertTrue("ลากกลับ ${idx()}", idx() > 3); ev("UP", (s.left + 40 * dp).toInt()); val r2 = idx(); Thread.sleep(500); assertEquals(r2, idx())
         assertTrue("ไม่บันทึกเอง", FrameStore.savedNames(c).isEmpty())
         ins.runOnMainSync { Prefs.setVScrubStill(c, false) }; ev("DOWN", s.right - 6); Thread.sleep(200); assertEquals("แบบเดิม แตะ = ไปภาพนั้น", 39, idx()); ev("UP", s.right - 6)

@@ -110,7 +110,7 @@ class ViewerActivity : Activity() {
             gravity = Gravity.CENTER
             includeFontPadding = false
             setPadding(0, 0, 0, dp(4f))
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x66000000) }
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xE63C4043.toInt()) }   // เทาทึบแบบส่วนเสริม
             setOnClickListener { onClick() }
         }
         prevBtn = arrow("‹") { setPlaying(false); show(idx - 1) }
@@ -212,16 +212,16 @@ class ViewerActivity : Activity() {
         }
         scrub = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL; setOnClickListener { }
-            background = android.graphics.drawable.InsetDrawable(GradientDrawable().apply { setColor(0x99000000.toInt()); cornerRadius = dp(18f).toFloat() }, 0, dp(11f), 0, dp(11f))   // เห็นบาง 36dp แต่แตะได้สูง 58dp
-            setPadding(dp(8f), dp(4f), dp(16f), dp(4f))   // หลังตั้งพื้นหลัง (InsetDrawable เขียนทับระยะขอบ)
+            background = android.graphics.drawable.InsetDrawable(GradientDrawable().apply { setColor(0x99000000.toInt()); cornerRadius = dp(16f).toFloat() }, 0, dp(13f), 0, dp(13f))   // เห็นบาง 32dp แต่แตะได้สูง 58dp
+            setPadding(dp(14f), dp(4f), dp(14f), dp(4f))   // หลังตั้งพื้นหลัง (InsetDrawable เขียนทับระยะขอบ)
             addView(scrubBar, LinearLayout.LayoutParams(0, dp(50f), 1f)); addView(scrubNum)
             visibility = View.GONE
         }
-        root.addView(scrub, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { setMargins(dp(12f), 0, dp(12f), dp(4f)) })
+        root.addView(scrub, FrameLayout.LayoutParams(minOf(dp(640f), resources.displayMetrics.widthPixels * 8 / 10), -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(2f) })
         // ไม่ให้แถบปุ่มระบบ (■ ● ◀) บังแถบเลื่อน/ภาพย่อ
         root.setOnApplyWindowInsetsListener { _, w ->
             val nav = if (Build.VERSION.SDK_INT >= 30) w.getInsets(WindowInsets.Type.navigationBars()).bottom else @Suppress("DEPRECATION") w.systemWindowInsetBottom
-            (scrub.layoutParams as FrameLayout.LayoutParams).let { if (it.bottomMargin != nav + dp(4f)) { it.bottomMargin = nav + dp(4f); scrub.layoutParams = it } }
+            (scrub.layoutParams as FrameLayout.LayoutParams).let { if (it.bottomMargin != nav + dp(2f)) { it.bottomMargin = nav + dp(2f); scrub.layoutParams = it } }
             bottom.setPadding(dp(8f), dp(10f), dp(8f), nav + dp(14f))
             w
         }
@@ -342,8 +342,14 @@ class ViewerActivity : Activity() {
     }
     private fun syncArrows() {
         val hot = holdBtn != null
-        prevBtn.alpha = if (idx > 0) arrowA else if (hot) 1f else 0.3f * arrowA
-        nextBtn.alpha = if (idx < frames.size - 1) arrowA else if (hot) 1f else 0.3f * arrowA
+        if (Prefs.vArrowTouch(this)) {
+            // โผล่เฉพาะฝั่งที่แตะ (0.01 = มองไม่เห็นแต่ยังแตะได้ และ TalkBack ยังเจอ)
+            prevBtn.alpha = if (side == -1 && idx > 0) 1f else 0.01f
+            nextBtn.alpha = if (side == 1 && idx < frames.size - 1) 1f else 0.01f
+        } else {
+            prevBtn.alpha = if (idx > 0) arrowA else if (hot) 1f else 0.3f * arrowA
+            nextBtn.alpha = if (idx < frames.size - 1) arrowA else if (hot) 1f else 0.3f * arrowA
+        }
         holdBtn?.alpha = 1f
     }
 
@@ -370,6 +376,13 @@ class ViewerActivity : Activity() {
     private var faded = false
     private var wokeByTouch = false
     private var arrowA = 1f
+    private var side = 0          // ฝั่งที่แตะล่าสุด: -1 ซ้าย, 1 ขวา, 0 กลางภาพ
+    private fun touchSide(x: Float, y: Float) {
+        val w = window.decorView.width; val z = maxOf(dp(90f), w * 18 / 100)
+        val inside = y > dp(72f) && !(scrub.visibility == View.VISIBLE && y >= scrub.top)
+        side = if (!inside) side else if (x < z) -1 else if (x > w - z) 1 else 0
+        syncArrows()
+    }
     private val fade = Runnable { if (video && Prefs.vFade(this) && uiVisible && menu?.visibility != View.VISIBLE && !grab && holdBtn == null && frames.isNotEmpty()) fadeTo(true) }
     private fun fadeTo(off: Boolean) {
         faded = off; val a = if (off) 0f else 1f
@@ -565,6 +578,7 @@ class ViewerActivity : Activity() {
                 lpFired = false; wokeByTouch = faded; wake()
                 main.removeCallbacks(lpRun)
                 lpX = ev.rawX; lpY = ev.rawY
+                if (menu?.visibility != View.VISIBLE && frames.isNotEmpty()) touchSide(ev.x, ev.y)
                 if (frames.isNotEmpty() && menu?.visibility != View.VISIBLE && !nearButton(ev.rawX, ev.rawY)) main.postDelayed(lpRun, 350)
             }
             MotionEvent.ACTION_MOVE ->

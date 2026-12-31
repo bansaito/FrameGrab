@@ -187,6 +187,8 @@ object Prefs {
     fun vScrub(c: Context) = b(c, "v_scrub"); fun setVScrub(c: Context, v: Boolean) = sb(c, "v_scrub", v)
     /** แตะบาร์ = ภาพนิ่ง ลากแล้วค่อยเลื่อน */
     fun vScrubStill(c: Context) = b(c, "v_scrub_still"); fun setVScrubStill(c: Context, v: Boolean) = sb(c, "v_scrub_still", v)
+    /** ปุ่ม ‹ › โผล่เฉพาะฝั่งที่แตะ (ปิด = เห็นทั้งสองข้างตลอด) */
+    fun vArrowTouch(c: Context) = b(c, "v_arrow_touch"); fun setVArrowTouch(c: Context, v: Boolean) = sb(c, "v_arrow_touch", v)
     /** แถบบน/แถบเลื่อนจางเองเมื่อไม่แตะ */
     fun vFade(c: Context) = b(c, "v_fade"); fun setVFade(c: Context, v: Boolean) = sb(c, "v_fade", v)
     /** ค่าเริ่มต้นใหม่: แตกทุก 0.1 วิ (เปลี่ยนให้ครั้งเดียว หลังจากนั้นเลือกเองได้) */

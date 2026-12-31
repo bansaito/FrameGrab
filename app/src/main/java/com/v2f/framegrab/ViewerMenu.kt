@@ -61,6 +61,7 @@ class ViewerMenu(private val c: Context, private val changed: () -> Unit = {}) {
         box.addView(switch("เปิดดูตั้งแต่ภาพแรก ไม่รอแตกเสร็จ", { Prefs.vLive(c) }) { Prefs.setVLive(c, it) })
         box.addView(switch("แถบเลื่อนแทนภาพย่อ", { Prefs.vScrub(c) }) { Prefs.setVScrub(c, it) })
         box.addView(switch("แตะบาร์ = ภาพนิ่ง ลากถึงเลื่อน", { Prefs.vScrubStill(c) }) { Prefs.setVScrubStill(c, it) })
+        box.addView(switch("ปุ่ม ‹ › โผล่เฉพาะฝั่งที่แตะ", { Prefs.vArrowTouch(c) }) { Prefs.setVArrowTouch(c, it) })
         box.addView(switch("แถบจางเองเมื่อไม่แตะ (ภาพจากวิดีโอ)", { Prefs.vFade(c) }) { Prefs.setVFade(c, it) })
     }
 
