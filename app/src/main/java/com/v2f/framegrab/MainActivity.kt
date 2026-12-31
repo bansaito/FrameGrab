@@ -83,6 +83,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         OwnActivities.add(this)
         Crash.install(this)
+        Prefs.migrate(this)
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20f), dp(36f), dp(20f), dp(28f))
@@ -208,6 +209,9 @@ class MainActivity : Activity() {
         gSave.addView(box("จับภาพนี้ แล้วบันทึกลงแกลเลอรีอัตโนมัติ", Prefs.autoSaveSingle(this)) { Prefs.setAutoSaveSingle(this, it) }, gap(4f))
 
         // --- ปุ่มลอย ---
+        val gView = group(col, "หน้าดูภาพ", "กดค้างเลื่อน, แถบเลื่อน, ดูตั้งแต่ภาพแรก")
+        ViewerMenu(this).let { m -> gView.addView(m.head("กดปุ่ม ‹ › ค้าง"), gap(6f)); m.hold(gView); gView.addView(m.head("การแสดงผล (ภาพที่แตกจากวิดีโอ)"), gap(6f)); m.look(gView) }
+
         val gFab = group(col, "ปุ่มลอย", "แสดงในแอปไหน, ปุ่มหยุด, คัดลอกข้อความ")
         gFab.addView(box("แสดงปุ่มลอยเฉพาะใน TikTok, Instagram, Facebook", Prefs.onlyInVideoApps(this)) {
             Prefs.setOnlyInVideoApps(this, it); refresh()

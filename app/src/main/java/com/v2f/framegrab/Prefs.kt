@@ -29,7 +29,7 @@ object Prefs {
     fun setNameOcr(c: Context, v: Boolean) = sp(c).edit().putBoolean("nameOcr", v).apply()
     // ผลอ่านชื่อจากภาพครั้งล่าสุด (แสดงในหน้าตั้งค่า ไว้ดูว่าทำไมได้/ไม่ได้ชื่อ)
     // แตกเฟรมจากวิดีโอ: ทุกกี่วินาที
-    fun extractEvery(c: Context): Double = sp(c).getFloat("extractEvery", 0.2f).toDouble().let { Math.round(it * 10) / 10.0 }
+    fun extractEvery(c: Context): Double = sp(c).getFloat("extractEvery", 0.1f).toDouble().let { Math.round(it * 10) / 10.0 }
     fun setExtractEvery(c: Context, v: Double) = sp(c).edit().putFloat("extractEvery", v.toFloat()).apply()
     fun lastOcr(c: Context): String? = sp(c).getString("lastOcr", null)
     fun setLastOcr(c: Context, v: String) = sp(c).edit().putString("lastOcr", v).apply()
@@ -168,4 +168,25 @@ object Prefs {
     fun addLiveRecent(c: Context, v: String) = sp(c).edit().putString("live_recent", (listOf(v) + liveRecent(c)).distinctBy { it.lowercase() }.take(12).joinToString(" ")).apply()
     fun liveBubble(c: Context) = sp(c).getFloat("live_bx", 0.86f) to sp(c).getFloat("live_by", 0.42f)
     fun setLiveBubble(c: Context, x: Float, y: Float) = sp(c).edit().putFloat("live_bx", x).putFloat("live_by", y).apply()
+    // ---------- หน้าดูภาพ (แบบเดียวกับส่วนเสริม Video to Frames มือถือ) ----------
+    private fun b(c: Context, k: String) = sp(c).getBoolean(k, true)
+    private fun sb(c: Context, k: String, v: Boolean) = sp(c).edit().putBoolean(k, v).apply()
+    /** กดปุ่ม ‹ › ค้าง = เลื่อนต่อเนื่อง */
+    fun vHold(c: Context) = b(c, "v_hold"); fun setVHold(c: Context, v: Boolean) = sb(c, "v_hold", v)
+    /** ค้างแล้วลากขึ้น = เร็วขึ้น ลากลง = ถอย */
+    fun vHoldDrag(c: Context) = b(c, "v_hold_drag"); fun setVHoldDrag(c: Context, v: Boolean) = sb(c, "v_hold_drag", v)
+    /** เลขความเร็วอยู่ในปุ่ม (ปิด = ป้ายข้างปุ่ม) */
+    fun vHoldNum(c: Context) = b(c, "v_hold_num"); fun setVHoldNum(c: Context, v: Boolean) = sb(c, "v_hold_num", v)
+    fun vHoldSpeed(c: Context) = sp(c).getInt("v_hold_speed", 7).coerceIn(1, 40)
+    fun setVHoldSpeed(c: Context, v: Int) = sp(c).edit().putInt("v_hold_speed", v.coerceIn(1, 40)).apply()
+    fun vHoldStep(c: Context) = sp(c).getInt("v_hold_step", 1).coerceIn(1, 10)
+    fun setVHoldStep(c: Context, v: Int) = sp(c).edit().putInt("v_hold_step", v.coerceIn(1, 10)).apply()
+    /** เปิดดูตั้งแต่ภาพแรก ไม่ต้องรอแตกเสร็จ */
+    fun vLive(c: Context) = b(c, "v_live"); fun setVLive(c: Context, v: Boolean) = sb(c, "v_live", v)
+    /** แถบเลื่อนแทนแถบภาพย่อ */
+    fun vScrub(c: Context) = b(c, "v_scrub"); fun setVScrub(c: Context, v: Boolean) = sb(c, "v_scrub", v)
+    /** แถบบน/แถบเลื่อนจางเองเมื่อไม่แตะ */
+    fun vFade(c: Context) = b(c, "v_fade"); fun setVFade(c: Context, v: Boolean) = sb(c, "v_fade", v)
+    /** ค่าเริ่มต้นใหม่: แตกทุก 0.1 วิ (เปลี่ยนให้ครั้งเดียว หลังจากนั้นเลือกเองได้) */
+    fun migrate(c: Context) { if (!sp(c).getBoolean("every01", false)) sp(c).edit().putBoolean("every01", true).putFloat("extractEvery", 0.1f).apply() }
 }

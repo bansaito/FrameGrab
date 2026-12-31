@@ -30,7 +30,7 @@ import kotlin.math.roundToInt
  * เข้าได้ 2 ทาง: แชร์วิดีโอจากแกลเลอรีมาที่ FrameGrab / ปุ่ม "แตกเฟรมจากวิดีโอ" ในหน้าแอป (เลือกไฟล์)
  *  - เลื่อนแถบ = ดูภาพคร่าว ๆ (เฟรมหลัก เร็ว) ปล่อยนิ้ว = ภาพตรงเฟรม
  *  - ‹ › = ถอย/ไปทีละเฟรม, "จับเฟรมนี้" = เก็บ 1 ภาพ, "แตกทั้งคลิป" = เก็บทุก X วินาที
- * เลือกวิดีโอแล้วแตกทั้งคลิปทันที แล้วเปิดหน้าดูภาพ — ภาพเก็บเป็น "ชุดวิดีโอ" แยกจากภาพที่จับจากจอ
+ * เลือกวิดีโอแล้วแตกทั้งคลิปทันที เปิดหน้าดูภาพตั้งแต่ภาพแรก แล้วแตกต่อไปพร้อมกัน — ภาพเก็บเป็น "ชุดวิดีโอ" แยกจากภาพที่จับจากจอ
  * แตกวิดีโอใหม่ = ล้างชุดเก่าเองไม่ต้องถาม (ภาพที่บันทึกลงแกลเลอรีแล้วยังอยู่) เก็บภาพขนาดดั้งเดิมของวิดีโอ (ไม่ตัดขอบ)
  * ชื่อบัญชี: ถ้าเป็นวิดีโอที่ FrameGrab บันทึกเอง (ชื่อ-วว-ดด-ปปปป-0001.mp4) ใช้ชื่อนั้นต่อ
  */
@@ -61,6 +61,8 @@ class VideoFramesActivity : Activity() {
 
     companion object {
         private const val REQ_PICK = 7
+        /** หน้าที่เป็นเจ้าของรอบแตกล่าสุด */
+        private var live: VideoFramesActivity? = null
         /** คลิปยาว (อัดไลฟ์): เปิดให้เลือกเฟรม/ช่วงเอง ไม่แตกทั้งคลิปทันที */
         const val EXTRA_WAIT = "wait"
         private val INTERVALS = doubleArrayOf(0.1, 0.2, 0.5, 1.0, 2.0)
@@ -76,6 +78,7 @@ class VideoFramesActivity : Activity() {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        Prefs.migrate(this)
         intervalIdx = INTERVALS.indexOfFirst { it == Prefs.extractEvery(this) }.coerceAtLeast(0)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.BLACK) }
         info = TextView(this).apply {
@@ -299,31 +302,47 @@ class VideoFramesActivity : Activity() {
             if (i <= lastIndex() && (idxs.isEmpty() || idxs.last() != i)) idxs.add(i)
             t += every
         }
-        busy = true; cancel = false
         // ชุดวิดีโอก่อนหน้าล้างทิ้งเลย (ภาพที่จับจากจอเก็บแยก ไม่โดนลบ / ที่บันทึกลงแกลเลอรีแล้วก็ยังอยู่)
-        FrameStore.clear(this, video = true)
+        VideoRun.begin(this, idxs.map { timeOf(it) }, owner)
+        opened = false
+        extract()
+    }
+
+    private val mine get() = live === this
+    private var opened = false      // เปิดหน้าดูภาพให้ในรอบนี้แล้ว
+    /** แตกจากจุดที่ค้างไว้ (VideoRun.pos) จนถึงสัดส่วนที่เลือก — เปลี่ยนสัดส่วนระหว่างแตกได้ */
+    private fun extract() {
+        if (busy || mmr == null) return
+        busy = true; cancel = false; VideoRun.busy = true
+        live = this; VideoRun.more = { extract() }; VideoRun.stop = { cancel = true }
         setEnabledUi(false)
         allBtn.text = "หยุด"
-        val targets = idxs.map { timeOf(it) }
+        val targets = VideoRun.targets; val from = VideoRun.pos
         work.post {
-            val doneN = java.util.concurrent.atomic.AtomicInteger(0)
-            var first: String? = null
+            val doneN = java.util.concurrent.atomic.AtomicInteger(from)
+            var got = 0
             val start = System.currentTimeMillis()
             fun progress(b: Bitmap?) {
-                val done = doneN.get()
+                val done = doneN.get(); val goal = VideoRun.goal
                 val sec = (System.currentTimeMillis() - start) / 1000.0
                 main.post {
-                    allBtn.text = "หยุด ($done/${idxs.size})"
-                    info.text = "กำลังแตกเฟรม $done/${idxs.size} · ${String.format(Locale.US, "%.1f", sec)} วิ"
+                    allBtn.text = "หยุด ($done/$goal)"
+                    info.text = "กำลังแตกเฟรม $done/$goal · ${String.format(Locale.US, "%.1f", sec)} วิ"
                     if (b != null) { val old = shown; shown = b; img.setImageBitmap(b); if (old != null && old !== b) old.recycle() }
                 }
+                VideoRun.changed()
             }
             fun keep(raw: Bitmap, ms: Long) {
                 val b = cropped(raw)
-                try { val f = saveFrameMs(b, ms); if (first == null) first = f.name; doneN.incrementAndGet() } catch (e: Exception) { }
+                try {
+                    val f = VideoRun.save(this, b, ms); got++; doneN.incrementAndGet()
+                    if (from == 0 && got == 1) { Prefs.setViewerLast(this, f.name, true); if (Prefs.vLive(this)) main.post { openViewer() } }
+                } catch (e: Exception) { }
+                while (VideoRun.pos < targets.size && targets[VideoRun.pos] <= ms + 17) VideoRun.pos++
                 // แสดงภาพล่าสุดเป็นระยะ (ไม่ทุกภาพ จะได้ไม่ช้า)
-                if (doneN.get() % 5 == 1) progress(b) else { b.recycle(); progress(null) }
+                if (got % 5 == 1) progress(b) else { b.recycle(); progress(null) }
             }
+            fun over(ms: Long) = cancel || ms > VideoRun.edge()
             // 1) แบบเร็ว: ถอดรหัสต่อเนื่องครั้งเดียว + บันทึก JPEG อีกเธรดพร้อมกัน
             var fastOk = false
             val u = uri
@@ -334,39 +353,48 @@ class VideoFramesActivity : Activity() {
                     while (true) {
                         val (b, ms) = q.take()
                         if (ms < 0) break
-                        if (cancel) { b.recycle(); continue }
+                        if (over(ms)) { b.recycle(); continue }
                         keep(b, ms)
                     }
                 }.apply { start() }
                 try {
-                    FastExtractor(this, u).run(targets) { b, ms ->
-                        if (cancel) { b.recycle(); false } else { q.put(b to ms); true }
+                    FastExtractor(this, u).run(targets.subList(from, targets.size)) { b, ms ->
+                        if (over(ms)) { b.recycle(); false } else { q.put(b to ms); true }
                     }
                     fastOk = true
                 } catch (e: Throwable) { }
                 q.put(end); saver.join(); end.first.recycle()
             }
             // 2) แบบเดิม (ทีละเฟรม) ถ้าแบบเร็วใช้กับไฟล์นี้ไม่ได้
-            if (!fastOk && doneN.get() == 0) {
-                for (i in idxs) {
-                    if (cancel) break
-                    val b = frameAt(i, rough = false) ?: continue
-                    keep(b, timeOf(i))
+            if (!fastOk && got == 0) {
+                for (k in from until targets.size) {
+                    if (over(targets[k])) break
+                    val i = if (frameCount > 0) (targets[k] * fps / 1000).roundToInt() else (targets[k] / 33).toInt()
+                    val b = frameAt(i.coerceIn(0, lastIndex()), rough = false) ?: continue
+                    keep(b, targets[k])
                 }
             }
-            val done = doneN.get()
+            // ถอดจนจบคลิปแล้ว (ภาพท้าย ๆ อาจไม่มีให้ครบตามเวลา) = ไม่มีอะไรให้แตกต่ออีก
+            if (fastOk && !cancel && VideoRun.goal >= targets.size) VideoRun.pos = targets.size
+            VideoRun.cut(this)
             main.post {
-                busy = false
+                busy = false; VideoRun.busy = false
                 allBtn.text = "แตกทั้งคลิป"
                 setEnabledUi(true)
                 updateInfo(cur)
-                if (done == 0) { toast("ดึงเฟรมไม่ได้"); return@post }
-                toast("ได้ $done ภาพ" + if (cancel) " (หยุดกลางคัน)" else "")
-                // เปิดหน้าดูภาพ ที่ภาพแรกของคลิปนี้
-                Prefs.setViewerLast(this, first, true)
-                startActivity(Intent(this, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_VIDEO, true))
+                VideoRun.changed(true)
+                if (got == 0 && from == 0) { toast("ดึงเฟรมไม่ได้"); return@post }
+                // เปิดดูตั้งแต่ภาพแรกไปแล้ว = ไม่เด้งซ้ำ (กดออกมาแล้วก็ไม่ดึงกลับ)
+                if (!opened) openViewer()
+                // กดเพิ่มสัดส่วนเข้ามาตอนรอบนี้กำลังจบพอดี
+                if (!cancel && VideoRun.pos < VideoRun.goal && got > 0) extract()
             }
         }
+    }
+    private fun openViewer() {
+        if (opened || isDestroyed || isFinishing) return
+        opened = true
+        startActivity(Intent(this, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_VIDEO, true))
     }
 
     override fun onResume() { super.onResume(); CaptureService.setOwnUiHidden(this, true) }   // ไม่ให้ปุ่มลอยทับหน้านี้
@@ -376,6 +404,7 @@ class VideoFramesActivity : Activity() {
 
     override fun onDestroy() {
         cancel = true
+        if (mine) { VideoRun.more = null; VideoRun.stop = null; live = null }
         work.post { try { mmr?.release() } catch (e: Exception) { }; mmr = null }
         thread.quitSafely()
         super.onDestroy()

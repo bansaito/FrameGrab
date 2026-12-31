@@ -88,7 +88,7 @@ class ViewerActivity : Activity() {
 
         image = ZoomImageView(this).apply {
             onSwipe = { d -> setPlaying(false); show(idx + d) }
-            onTap = { _ -> setUiVisible(!uiVisible) }   // แตะตรงไหนก็ได้ = ซ่อน/แสดงปุ่ม
+            onTap = { _ -> if (wokeByTouch) setUiVisible(true) else setUiVisible(!uiVisible) }   // แตะตรงไหนก็ได้ = ซ่อน/แสดงปุ่ม (แถบจางอยู่ = แสดงก่อน)
             onLongPress = null // กดค้าง = บันทึก จัดการที่ dispatchTouchEvent (ได้ทั้งจอ)
             onZoomChanged = { z -> setUiVisible(!z); if (z) setPlaying(false) }
         }
@@ -115,9 +115,15 @@ class ViewerActivity : Activity() {
         }
         prevBtn = arrow("‹") { setPlaying(false); show(idx - 1) }
         nextBtn = arrow("›") { setPlaying(false); show(idx + 1) }
+        holdable(prevBtn, -1); holdable(nextBtn, 1)
+        spd = TextView(this).apply {
+            setTextColor(0xFF111111.toInt()); textSize = 14f; paint.isFakeBoldText = true; setPadding(dp(12f), dp(7f), dp(12f), dp(7f)); visibility = View.GONE
+            background = GradientDrawable().apply { setColor(0xFFFBBF24.toInt()); cornerRadius = dp(15f).toFloat() }
+        }
         val asz = dp(48f)
         root.addView(prevBtn, FrameLayout.LayoutParams(asz, asz, Gravity.CENTER_VERTICAL or Gravity.START).apply { marginStart = dp(10f) })
         root.addView(nextBtn, FrameLayout.LayoutParams(asz, asz, Gravity.CENTER_VERTICAL or Gravity.END).apply { marginEnd = dp(10f) })
+        root.addView(spd, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL or Gravity.END))
 
         // ---------- แถบบน ----------
         top = LinearLayout(this).apply {
@@ -136,9 +142,12 @@ class ViewerActivity : Activity() {
         titles.addView(count); titles.addView(time)
         row.addView(titles, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         playBtn = iconBtn("▶") { setPlaying(!playing) }
-        row.addView(playBtn)
-        row.addView(iconBtn("📤") { shareAll() })
-        row.addView(iconBtn("↗") { openWith() })
+        // ภาพที่แตกจากวิดีโอ: แถบบนเหลือ ⋮ กับ ✕ (ปุ่มอื่นอยู่ในเมนู) แบบเดียวกับส่วนเสริม
+        if (!video) {
+            row.addView(playBtn)
+            row.addView(iconBtn("📤") { shareAll() })
+            row.addView(iconBtn("↗") { openWith() })
+        }
         // แตะ = บันทึกภาพนี้, กดค้าง = บันทึกทั้งหมด
         // ตัวเลขบนปุ่ม = จำนวนภาพที่ยังบันทึกไม่เสร็จ
         val saveBtn = iconBtn("💾") { saveCurrent() }.apply {
@@ -166,12 +175,13 @@ class ViewerActivity : Activity() {
         saveWrap.addView(saveSpin, FrameLayout.LayoutParams(dp(28f), dp(28f), Gravity.CENTER))
         saveWrap.addView(saveDone, FrameLayout.LayoutParams(dp(28f), dp(28f), Gravity.CENTER))
         saveWrap.addView(saveCount, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(16f), Gravity.TOP or Gravity.END))
-        row.addView(saveWrap)
+        if (!video) row.addView(saveWrap)
         // แตะ = ลบภาพนี้, กดค้าง = ล้างทั้งหมด
-        row.addView(iconBtn("🗑") { deleteCurrent() }.apply {
+        if (video) row.addView(iconBtn("⋮") { openMenu() }.apply { textSize = 24f; contentDescription = "เมนู"; minWidth = dp(48f) })
+        else row.addView(iconBtn("🗑") { deleteCurrent() }.apply {
             setOnLongClickListener {
                 setPlaying(false)
-                FrameStore.confirmClear(this@ViewerActivity, video) { thumbs.evictAll(); reload(keepIndex = false) }
+                clearAll()
                 true
             }
         })
@@ -191,6 +201,27 @@ class ViewerActivity : Activity() {
         strip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         bottom.addView(strip)
         root.addView(bottom, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
+
+        // ---------- แถบเลื่อน (แทนภาพย่อ): ลากไปภาพไหนก็ได้เร็ว ๆ ----------
+        scrubNum = TextView(this).apply { setTextColor(Color.WHITE); textSize = 13f; gravity = Gravity.END; fontFeatureSettings = "tnum"; minWidth = dp(70f) }
+        scrubBar = android.widget.SeekBar(this).apply {
+            contentDescription = "เลื่อนดูภาพ"
+            val c = android.content.res.ColorStateList.valueOf(0xFF8AB4F8.toInt()); progressTintList = c; thumbTintList = c
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xCCFFFFFF.toInt())
+            setPadding(dp(14f), dp(10f), dp(14f), dp(10f))
+            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: android.widget.SeekBar, p: Int, user: Boolean) { if (user) { scrubNum.text = "${p + 1} / ${frames.size}"; show(p, fast = grab) } }
+                override fun onStartTrackingTouch(s: android.widget.SeekBar) { grab = true; setPlaying(false) }
+                override fun onStopTrackingTouch(s: android.widget.SeekBar) { grab = false; syncScrub(); show(idx) }
+            })
+        }
+        scrub = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(6f), dp(4f), dp(16f), dp(4f)); setOnClickListener { }
+            background = GradientDrawable().apply { setColor(0x99000000.toInt()); cornerRadius = dp(26f).toFloat() }
+            addView(scrubBar, LinearLayout.LayoutParams(0, dp(44f), 1f)); addView(scrubNum)
+            visibility = View.GONE
+        }
+        root.addView(scrub, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { setMargins(dp(24f), 0, dp(24f), dp(26f)) })
 
         empty = TextView(this).apply {
             text = "ยังไม่มีภาพ\nเปิดปุ่มลอยแล้วแตะ 📸 หรือ ⏺ เพื่อจับภาพ"
@@ -228,9 +259,13 @@ class ViewerActivity : Activity() {
         val last = if (fromStart) null else Prefs.viewerLast(this, video)
         idx = frames.indexOfFirst { it.file.name == last }.coerceAtLeast(0)
         reload(keepIndex = true)
+        if (video) VideoRun.onChange = { refreshLive() }
+        wake()
     }
 
     override fun onPause() {
+        holdStop()
+        if (video) VideoRun.onChange = null
         CaptureService.setOwnUiHidden(this, false)
         setPlaying(false)
         super.onPause()
@@ -250,14 +285,18 @@ class ViewerActivity : Activity() {
         top.visibility = if (frames.isEmpty()) View.GONE else View.VISIBLE
         prevBtn.visibility = if (frames.isEmpty() || !uiVisible) View.INVISIBLE else View.VISIBLE
         nextBtn.visibility = prevBtn.visibility
-        buildStrip()
+        layoutBars()
+        if (!scrubOn) buildStrip()
         if (frames.isNotEmpty()) show(idx.coerceIn(0, frames.size - 1)) else image.setImageBitmap(null)
     }
 
     private fun buildStrip() {
         strip.removeAllViews()
+        for ((i, f) in frames.withIndex()) addThumb(i, f)
+    }
+    private fun addThumb(i: Int, f: FrameStore.Frame) {
         val w = dp(48f); val h = dp(85f)
-        for ((i, f) in frames.withIndex()) {
+        run {
             val iv = ImageView(this).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 background = GradientDrawable().apply { setColor(0xFF222222.toInt()); cornerRadius = dp(6f).toFloat() }
@@ -278,18 +317,194 @@ class ViewerActivity : Activity() {
         }
     }
 
-    private fun show(i: Int) {
+    // ---------- ภาพเพิ่มเข้ามาระหว่างแตก / สัดส่วนเปลี่ยน ----------
+    private fun refreshLive() {
+        if (isDestroyed || exec.isShutdown) return
+        exec.execute {
+            val l = FrameStore.list(this, video)
+            main.post {
+                if (isDestroyed) return@post
+                val was = frames; val cur = was.getOrNull(idx)?.file?.name
+                frames = l
+                syncMenu()
+                if (l.isEmpty() || was.isEmpty()) { reload(keepIndex = true); return@post }
+                val at = l.indexOfFirst { it.file.name == cur }
+                val grew = l.size >= was.size && l[was.size - 1].file.name == was.last().file.name
+                if (!scrubOn) { if (grew) for (k in was.size until l.size) addThumb(k, l[k]) else buildStrip() }
+                if (at < 0) show(idx.coerceIn(0, l.size - 1))                       // ภาพที่ดูอยู่ถูกตัดออก
+                else { idx = at; updateSavedUi(); bars.set(l.size, idx); syncArrows(); syncScrub() }
+            }
+        }
+    }
+    private fun syncArrows() {
+        val hot = holdBtn != null
+        prevBtn.alpha = if (idx > 0) arrowA else if (hot) 1f else 0.3f * arrowA
+        nextBtn.alpha = if (idx < frames.size - 1) arrowA else if (hot) 1f else 0.3f * arrowA
+        holdBtn?.alpha = 1f
+    }
+
+    // ---------- แถบเลื่อน ----------
+    private lateinit var scrub: LinearLayout
+    private lateinit var scrubBar: android.widget.SeekBar
+    private lateinit var scrubNum: TextView
+    private var grab = false
+    private val scrubOn get() = video && Prefs.vScrub(this)
+    private fun syncScrub() {
+        // นิ้วจับอยู่ = ไม่ขยับ/ไม่เปลี่ยนความยาวแถบ (ภาพเพิ่มระหว่างแตก)
+        if (!grab) { scrubBar.max = maxOf(0, frames.size - 1); scrubBar.progress = idx }
+        scrubNum.text = "${idx + 1} / ${frames.size}"
+    }
+    private fun layoutBars() {
+        val on = uiVisible && frames.isNotEmpty()
+        scrub.visibility = if (on && scrubOn && frames.size > 1) View.VISIBLE else View.GONE
+        bottom.visibility = if (scrubOn) View.GONE else if (uiVisible) View.VISIBLE else View.INVISIBLE
+        bars.visibility = if (scrubOn) View.GONE else View.VISIBLE
+        syncScrub()
+    }
+
+    // ---------- แถบจางเอง (เฉพาะภาพที่แตกจากวิดีโอ) ----------
+    private var faded = false
+    private var wokeByTouch = false
+    private var arrowA = 1f
+    private val fade = Runnable { if (video && Prefs.vFade(this) && uiVisible && menu?.visibility != View.VISIBLE && !grab && holdBtn == null && frames.isNotEmpty()) fadeTo(true) }
+    private fun fadeTo(off: Boolean) {
+        faded = off; val a = if (off) 0f else 1f
+        top.animate().alpha(a).setDuration(220).start(); scrub.animate().alpha(a).setDuration(220).start(); bottom.animate().alpha(a).setDuration(220).start()
+        arrowA = if (off) 0.4f else 1f; syncArrows()
+    }
+    private fun wake() {
+        if (!video) return
+        main.removeCallbacks(fade)
+        if (faded) fadeTo(false)
+        main.postDelayed(fade, 2500)
+    }
+
+    // ---------- กดปุ่ม ‹ › ค้าง = เลื่อนต่อเนื่อง · ลากขึ้น = เร็ว 2/4 เท่า · ลากลง = ถอย 1/2 เท่า ----------
+    private lateinit var spd: TextView
+    private var holdBtn: TextView? = null
+    private var holdDir = 1; private var holdY = 0f; private var holdDy = 0f; private var holdAcc = 0.0; private var holdAt = 0L
+    private var loading = false
+    private fun holdRate(): Int {
+        val y = if (Prefs.vHoldDrag(this)) holdDy / resources.displayMetrics.density else 0f
+        val x = if (y < -85) 4 else if (y < -35) 2 else if (y > 85) -2 else if (y > 35) -1 else 1
+        return Integer.signum(x) * minOf(40, Prefs.vHoldSpeed(this) * kotlin.math.abs(x))
+    }
+    private val holdTick = object : Runnable {
+        override fun run() {
+            val b = holdBtn ?: return
+            main.postDelayed(this, 16)
+            val now = android.os.SystemClock.uptimeMillis(); val r = holdRate(); val d = holdDir * Integer.signum(r)
+            holdAcc += minOf(250L, now - holdAt) / 1000.0 * kotlin.math.abs(r); holdAt = now
+            val end = if (d > 0) idx >= frames.size - 1 else idx <= 0
+            val n = kotlin.math.abs(r)
+            if (Prefs.vHoldNum(this@ViewerActivity)) b.text = if (end) "สุด" else (if (r < 0) "−" else "") + n
+            else spd.text = if (end) (if (d > 0) "ภาพสุดท้าย" else "ภาพแรก") else (if (r < 0) "ถอย " else "") + "$n ภาพ/วิ"
+            wake()
+            if (end) { holdAcc = 0.0; return }
+            if (holdAcc < 1 || loading) return            // แสดงไม่ทัน = รอบหน้าข้ามภาพให้ทันเวลา ไม่หน่วงสะสม
+            val k = holdAcc.toInt(); holdAcc -= k
+            show((idx + d * k * Prefs.vHoldStep(this@ViewerActivity)).coerceIn(0, frames.size - 1), fast = true)
+        }
+    }
+    private fun holdStart(b: TextView, dir: Int) {
+        if (frames.size < 2) return
+        setPlaying(false); holdBtn = b; holdDir = dir; holdAcc = 1.0; holdAt = android.os.SystemClock.uptimeMillis()
+        b.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        (b.background as GradientDrawable).setColor(0xFF8AB4F8.toInt()); b.setTextColor(0xFF111111.toInt())
+        if (Prefs.vHoldNum(this)) { b.textSize = 19f; b.paint.isFakeBoldText = true; b.setPadding(0, 0, 0, 0) }
+        else {
+            (spd.layoutParams as FrameLayout.LayoutParams).apply { gravity = Gravity.CENTER_VERTICAL or (if (dir > 0) Gravity.END else Gravity.START); marginStart = dp(70f); marginEnd = dp(70f) }
+            spd.visibility = View.VISIBLE; spd.requestLayout()
+        }
+        main.post(holdTick)
+    }
+    private fun holdStop() {
+        val b = holdBtn ?: return
+        holdBtn = null; main.removeCallbacks(holdTick); spd.visibility = View.GONE
+        (b.background as GradientDrawable).setColor(0x66000000); b.setTextColor(Color.WHITE)
+        b.text = if (b === prevBtn) "‹" else "›"; b.textSize = 30f; b.paint.isFakeBoldText = false; b.setPadding(0, 0, 0, dp(4f))
+        if (frames.isNotEmpty()) show(idx)       // หยุดแล้ว: ภาพเต็มความละเอียด
+        wake()
+    }
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    private fun holdable(b: TextView, dir: Int) {
+        var x0 = 0f; var armed = false
+        val go = Runnable { armed = false; holdStart(b, dir) }
+        b.setOnTouchListener { v, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { x0 = e.rawX; holdY = e.rawY; holdDy = 0f; armed = true; if (Prefs.vHold(this)) main.postDelayed(go, 350) }
+                MotionEvent.ACTION_MOVE -> { holdDy = e.rawY - holdY; if (armed && Math.hypot((e.rawX - x0).toDouble(), holdDy.toDouble()) > dp(12f)) { armed = false; main.removeCallbacks(go) } }
+                MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> { armed = false; main.removeCallbacks(go); holdStop() }
+                MotionEvent.ACTION_UP -> { main.removeCallbacks(go); if (holdBtn != null) holdStop() else if (armed) v.performClick(); armed = false }
+            }
+            true
+        }
+    }
+
+    // ---------- เมนู ⋮ ----------
+    private var menu: FrameLayout? = null
+    private var menuParts: LinearLayout? = null
+    private var menuPartHead: TextView? = null
+    private var menuProg: TextView? = null
+    private lateinit var menuUi: ViewerMenu
+    private fun openMenu() {
+        setPlaying(false)
+        val m = menu ?: buildMenu().also { menu = it }
+        menuUi.fold(); syncMenu(); m.visibility = View.VISIBLE; m.bringToFront()
+    }
+    private fun closeMenu() { menu?.visibility = View.GONE; wake() }
+    private fun syncMenu() {
+        val row = menuParts ?: return
+        val can = VideoRun.canPart()
+        row.visibility = if (can) View.VISIBLE else View.GONE; menuPartHead?.visibility = row.visibility
+        menuUi.syncParts(row)
+        menuProg?.apply { visibility = if (VideoRun.busy) View.VISIBLE else View.GONE; text = "กำลังแตก ${frames.size}/${VideoRun.goal} · แตะเพื่อหยุด" }
+    }
+    private fun buildMenu(): FrameLayout {
+        val ui = ViewerMenu(this) { layoutBars(); if (!scrubOn) buildStrip(); if (frames.isNotEmpty()) show(idx) }.also { menuUi = it }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16f), dp(8f), dp(16f), dp(10f)) }
+        menuPartHead = ui.head("แตกต่อ").also { box.addView(it) }
+        menuParts = ui.partRow { f, name ->
+            closeMenu()
+            if (f == VideoRun.frac && VideoRun.pos >= VideoRun.goal) notice("แตกถึง $name แล้ว")
+            else { VideoRun.setPart(this, f); notice(if (VideoRun.busy || VideoRun.pos < VideoRun.goal) "แตกถึง $name" else "เหลือ ${FrameStore.count(this, true)} ภาพ ($name)") }
+        }.also { box.addView(it) }
+        menuProg = ui.item("", 0xFFFBBF24.toInt()) { VideoRun.stop?.invoke(); closeMenu(); notice("หยุดแตกแล้ว") }.also { box.addView(it) }
+        ui.category(box, "บันทึก · แชร์ · ลบ") { s ->
+            fun act(t: String, col: Int = Color.WHITE, f: () -> Unit) = s.addView(ui.item(t, col) { closeMenu(); f() })
+            act("บันทึกทั้งหมด") { saveAll() }
+            act("แชร์ทั้งหมด") { shareAll() }
+            act("เปิดภาพนี้ด้วยแอปอื่น") { openWith() }
+            act("เล่นสไลด์อัตโนมัติ") { setPlaying(true) }
+            act("ลบภาพนี้", 0xFFF28B82.toInt()) { deleteCurrent() }
+            act("ล้างภาพทั้งหมด", 0xFFF28B82.toInt()) { clearAll() }
+        }
+        ui.category(box, "กดปุ่ม ‹ › ค้าง") { ui.hold(it) }
+        ui.category(box, "การแสดงผล") { ui.look(it) }
+        val sc = object : android.widget.ScrollView(this) {
+            override fun onMeasure(w: Int, h: Int) = super.onMeasure(w, MeasureSpec.makeMeasureSpec((resources.displayMetrics.heightPixels * 0.78f).toInt(), MeasureSpec.AT_MOST))
+        }.apply { addView(box); setOnClickListener { }; elevation = dp(10f).toFloat(); background = GradientDrawable().apply { setColor(0xF0282A2D.toInt()); cornerRadius = dp(16f).toFloat() } }
+        val f = FrameLayout(this).apply { setOnClickListener { closeMenu() }; addView(sc, FrameLayout.LayoutParams(dp(300f), -2, Gravity.TOP or Gravity.END).apply { topMargin = dp(84f); marginEnd = dp(10f) }) }
+        (image.parent as FrameLayout).addView(f, FrameLayout.LayoutParams(-1, -1))
+        return f
+    }
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() { if (menu?.visibility == View.VISIBLE) closeMenu() else @Suppress("DEPRECATION") super.onBackPressed() }
+    private fun clearAll() = FrameStore.confirmClear(this, video) { if (video) VideoRun.forget(this); thumbs.evictAll(); reload(keepIndex = false) }
+
+    /** ใช้ตอนทดสอบ */
+    fun state() = "$idx/${frames.size}"
+
+    private fun show(i: Int, fast: Boolean = false) {
         if (frames.isEmpty() || i !in frames.indices) return
         idx = i
         val f = frames[i]
-        Prefs.setViewerLast(this, f.file.name, video)
+        if (!fast) Prefs.setViewerLast(this, f.file.name, video)
         updateSavedUi()
         time.text = f.label
         bars.set(frames.size, i)
-        prevBtn.alpha = if (i > 0) 1f else 0.3f
-        nextBtn.alpha = if (i < frames.size - 1) 1f else 0.3f
-        prevBtn.isEnabled = i > 0
-        nextBtn.isEnabled = i < frames.size - 1
+        syncArrows(); syncScrub()
+        if (!scrubOn && !fast) {
         for (k in 0 until strip.childCount) {
             val v = strip.getChildAt(k)
             v.alpha = if (k == i) 1f else 0.55f
@@ -299,10 +514,13 @@ class ViewerActivity : Activity() {
         strip.getChildAt(i)?.let { c ->
             bottom.post { bottom.smoothScrollTo((c.left - bottom.width / 2 + c.width / 2).coerceAtLeast(0), 0) }
         }
+        }
         val token = ++loadToken
+        loading = true
         exec.execute {
-            val b = BitmapFactory.decodeFile(f.file.path)
-            main.post { if (token == loadToken && b != null) image.setImageBitmap(b) }
+            // เลื่อนต่อเนื่อง: ถอดภาพครึ่งขนาดให้ทัน หยุดแล้วค่อยเต็มความละเอียด
+            val b = BitmapFactory.decodeFile(f.file.path, BitmapFactory.Options().apply { inSampleSize = if (fast) 2 else 1 })
+            main.post { if (token == loadToken) { loading = false; if (b != null) image.setImageBitmap(b) } }
         }
     }
 
@@ -340,10 +558,10 @@ class ViewerActivity : Activity() {
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                lpFired = false
+                lpFired = false; wokeByTouch = faded; wake()
                 main.removeCallbacks(lpRun)
                 lpX = ev.rawX; lpY = ev.rawY
-                if (frames.isNotEmpty() && !nearButton(ev.rawX, ev.rawY)) main.postDelayed(lpRun, 350)
+                if (frames.isNotEmpty() && menu?.visibility != View.VISIBLE && !nearButton(ev.rawX, ev.rawY)) main.postDelayed(lpRun, 350)
             }
             MotionEvent.ACTION_MOVE ->
                 if (kotlin.math.abs(ev.rawX - lpX) > lpSlop || kotlin.math.abs(ev.rawY - lpY) > lpSlop) main.removeCallbacks(lpRun)
@@ -365,7 +583,8 @@ class ViewerActivity : Activity() {
         top.isClickable = v
         prevBtn.visibility = if (v && frames.isNotEmpty()) View.VISIBLE else View.INVISIBLE
         nextBtn.visibility = if (v && frames.isNotEmpty()) View.VISIBLE else View.INVISIBLE
-        bottom.visibility = if (v) View.VISIBLE else View.INVISIBLE
+        faded = false; arrowA = 1f; scrub.alpha = a
+        layoutBars(); syncArrows(); wake()
     }
 
     private fun setPlaying(p: Boolean) {

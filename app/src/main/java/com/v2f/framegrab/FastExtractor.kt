@@ -55,6 +55,8 @@ class FastExtractor(private val c: Context, private val uri: Uri) {
         val surface = Surface(st)
         val dec = MediaCodec.createDecoderByType(mime)
         try {
+            // แตกต่อจากกลางคลิป: เริ่มที่ภาพเต็มก่อนถึงเป้าหมายแรก ไม่ต้องถอดตั้งแต่ต้น
+            if (targetsMs[0] > 0) ex.seekTo(targetsMs[0] * 1000, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
             dec.configure(fmt, surface, null, 0)
             dec.start()
             val info = MediaCodec.BufferInfo()
