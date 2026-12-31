@@ -60,7 +60,7 @@ class ViewerMenu(private val c: Context, private val changed: () -> Unit = {}) {
     fun look(box: LinearLayout) {
         box.addView(switch("เปิดดูตั้งแต่ภาพแรก ไม่รอแตกเสร็จ", { Prefs.vLive(c) }) { Prefs.setVLive(c, it) })
         box.addView(switch("แถบเลื่อนแทนภาพย่อ", { Prefs.vScrub(c) }) { Prefs.setVScrub(c, it) })
-        box.addView(switch("แถบจางเองเมื่อไม่แตะ", { Prefs.vFade(c) }) { Prefs.setVFade(c, it) })
+        box.addView(switch("แถบจางเองเมื่อไม่แตะ (ภาพจากวิดีโอ)", { Prefs.vFade(c) }) { Prefs.setVFade(c, it) })
     }
 
     private val parts = listOf("⅓" to 1 / 3.0, "½" to 0.5, "¾" to 0.75, "ทั้งคลิป" to 1.0)

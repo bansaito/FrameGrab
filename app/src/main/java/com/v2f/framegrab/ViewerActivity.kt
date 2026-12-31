@@ -348,7 +348,7 @@ class ViewerActivity : Activity() {
     private lateinit var scrubBar: android.widget.SeekBar
     private lateinit var scrubNum: TextView
     private var grab = false
-    private val scrubOn get() = video && Prefs.vScrub(this)
+    private val scrubOn get() = Prefs.vScrub(this)   // ทั้งภาพที่จับและภาพที่แตกจากวิดีโอ
     private fun syncScrub() {
         // นิ้วจับอยู่ = ไม่ขยับ/ไม่เปลี่ยนความยาวแถบ (ภาพเพิ่มระหว่างแตก)
         if (!grab) { scrubBar.max = maxOf(0, frames.size - 1); scrubBar.progress = idx }

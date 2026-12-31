@@ -210,7 +210,7 @@ class MainActivity : Activity() {
 
         // --- ปุ่มลอย ---
         val gView = group(col, "หน้าดูภาพ", "กดค้างเลื่อน, แถบเลื่อน, ดูตั้งแต่ภาพแรก")
-        ViewerMenu(this).let { m -> gView.addView(m.head("กดปุ่ม ‹ › ค้าง"), gap(6f)); m.hold(gView); gView.addView(m.head("การแสดงผล (ภาพที่แตกจากวิดีโอ)"), gap(6f)); m.look(gView) }
+        ViewerMenu(this).let { m -> gView.addView(m.head("กดปุ่ม ‹ › ค้าง"), gap(6f)); m.hold(gView); gView.addView(m.head("การแสดงผล"), gap(6f)); m.look(gView) }
 
         val gFab = group(col, "ปุ่มลอย", "แสดงในแอปไหน, ปุ่มหยุด, คัดลอกข้อความ")
         gFab.addView(box("แสดงปุ่มลอยเฉพาะใน TikTok, Instagram, Facebook", Prefs.onlyInVideoApps(this)) {

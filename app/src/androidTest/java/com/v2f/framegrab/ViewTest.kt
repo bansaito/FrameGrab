@@ -63,10 +63,21 @@ class ViewTest {
         // แถบเลื่อน
         val s = box("เลื่อนดูภาพ"); sh("input swipe ${s.left + 40} ${s.centerY()} ${s.right - 4} ${s.centerY()} 500"); Thread.sleep(600); println("view scrub ${st()}"); assertTrue(idx() > size() * 0.85)
         // กดค้างที่ภาพ = บันทึก
-        sh("input swipe 160 300 160 300 700"); wait("ติ๊กบันทึก", 8) { FrameStore.savedNames(c, true).size == 1 }; shot("v_saved")
+        sh("input swipe 160 300 160 300 700"); wait("ติ๊กบันทึก", 8) { FrameStore.savedNames(c, true).size == 1 }; Thread.sleep(1)
         // แถบภาพย่อแบบเดิม
         ins.runOnMainSync { Prefs.setVScrub(c, false) }; sh("input keyevent KEYCODE_HOME"); Thread.sleep(800)
-        c.startActivity(Intent(c, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_VIDEO, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); wait("เปิด", 8) { viewer() != null }; Thread.sleep(1200); shot("v_strip"); assertNull(find("เลื่อนดูภาพ"))
+        c.startActivity(Intent(c, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_VIDEO, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); wait("เปิด", 8) { viewer() != null }; Thread.sleep(1200); assertNull(find("เลื่อนดูภาพ"))
+    }
+    /** ภาพที่จับจากหน้าจอ: แถบเลื่อนแทนภาพย่อ + ปิดแล้วกลับเป็นภาพย่อ */
+    @Test fun captured_scrub() {
+        FrameStore.clear(c); val bmp = android.graphics.Bitmap.createBitmap(270, 480, android.graphics.Bitmap.Config.ARGB_8888)
+        for (k in 0 until 40) { bmp.eraseColor(android.graphics.Color.HSVToColor(floatArrayOf(k * 9f, 0.6f, 0.8f))); FrameStore.save(c, bmp, 's', k * 100L) }
+        fun open() { c.startActivity(Intent(c, ViewerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)); wait("เปิด", 8) { viewer() != null && st()!!.endsWith("/40") }; Thread.sleep(900) }
+        open(); val s = box("เลื่อนดูภาพ"); shot("v_saved")
+        sh("input swipe ${s.left + 40} ${s.centerY()} ${s.right - 4} ${s.centerY()} 500"); Thread.sleep(600); println("view cap scrub ${st()}"); assertTrue(idx() > 34)
+        tap("‹"); val i = idx(); tap("‹"); assertEquals(i - 1, idx())
+        ins.runOnMainSync { Prefs.setVScrub(c, false) }; sh("input keyevent KEYCODE_HOME"); Thread.sleep(800)
+        open(); assertNull(find("เลื่อนดูภาพ")); shot("v_strip"); FrameStore.clear(c)
     }
     @Test fun parts() {
         val n = start(); tap("เมนู"); shot("v_menu"); tap("⅓"); val third = VideoRun.goal; println("view third goal=$third of $n"); assertTrue(third in n / 3 - 1..n / 3 + 2)
