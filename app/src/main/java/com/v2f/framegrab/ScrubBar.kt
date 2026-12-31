@@ -11,26 +11,29 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sign
 
-/** บาร์เลื่อนภาพ ปุ่มใหญ่กว่านิ้วโป้ง: แตะ = ภาพนิ่ง ลากแล้วค่อยเลื่อนต่อจากภาพเดิม (still ปิด = แตะตรงไหนไปภาพตรงนั้น) */
+/** บาร์เลื่อนภาพ จุดเล็ก โตขึ้นตอนจับ: แตะ = ภาพนิ่ง ลากแล้วค่อยเลื่อนต่อจากภาพเดิม (still ปิด = แตะตรงไหนไปภาพตรงนั้น) */
 class ScrubBar(c: Context) : View(c) {
     var max = 0; set(v) { field = maxOf(0, v); progress = progress; invalidate() }
     var progress = 0; set(v) { field = v.coerceIn(0, max); invalidate() }
     var still: () -> Boolean = { true }
     var onGrab: (Boolean) -> Unit = {}
-    var onFinger: (Float) -> Unit = {}
     var onPick: (Int) -> Unit = {}
 
     private val d = resources.displayMetrics.density
-    private val kw = 46 * d; private val kh = 34 * d
+    private val kw = 24 * d; private var r = 6.5f * d
+    private var anim: android.animation.ValueAnimator? = null
+    private fun grow(on: Boolean) {
+        anim?.cancel(); anim = android.animation.ValueAnimator.ofFloat(r, (if (on) 12f else 6.5f) * d).apply { duration = 120; addUpdateListener { r = it.animatedValue as Float; invalidate() }; start() }
+    }
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val span get() = maxOf(1f, width - kw)
     private var held = false; private var going = false; private var id = 0; private var x0 = 0f; private var v0 = 0f
 
     override fun onDraw(k: Canvas) {
-        val y = height / 2f; val h = 2.5f * d; val x = kw / 2 + if (max > 0) span * progress / max else 0f
+        val y = height / 2f; val h = 2f * d; val x = kw / 2 + if (max > 0) span * progress / max else 0f
         p.color = 0x99FFFFFF.toInt(); k.drawRoundRect(0f, y - h, width.toFloat(), y + h, h, h, p)
         p.color = 0xFF8AB4F8.toInt(); k.drawRoundRect(0f, y - h, x, y + h, h, h, p)
-        k.drawRoundRect(x - kw / 2, y - kh / 2, x + kw / 2, y + kh / 2, kh / 2, kh / 2, p)
+        k.drawCircle(x, y, r, p)
     }
     private fun pick(v: Int) { if (v != progress) { progress = v; onPick(v) } }
     private fun jump(x: Float) = pick(((x - kw / 2) / span * max).roundToInt().coerceIn(0, max))
@@ -40,7 +43,7 @@ class ScrubBar(c: Context) : View(c) {
             MotionEvent.ACTION_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
                 held = true; going = !still(); id = e.getPointerId(0); x0 = e.x; v0 = progress.toFloat()
-                onGrab(true); if (going) jump(e.x); onFinger(e.x)
+                grow(true); onGrab(true); if (going) jump(e.x)
             }
             MotionEvent.ACTION_MOVE -> if (held) {
                 val i = e.findPointerIndex(id); if (i < 0) return true
@@ -54,14 +57,13 @@ class ScrubBar(c: Context) : View(c) {
                         pick(v.roundToInt().coerceIn(0, max))
                     }
                 }
-                onFinger(x)
             }
             MotionEvent.ACTION_POINTER_UP -> if (e.getPointerId(e.actionIndex) == id) release()
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> release()
         }
         return true
     }
-    private fun release() { if (held) { held = false; onGrab(false) } }
+    private fun release() { if (held) { held = false; grow(false); onGrab(false) } }
     override fun onDetachedFromWindow() { release(); super.onDetachedFromWindow() }
 
     // TalkBack: เลื่อนทีละภาพได้
