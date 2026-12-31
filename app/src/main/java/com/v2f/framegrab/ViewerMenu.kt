@@ -21,13 +21,11 @@ class ViewerMenu(private val c: Context, private val changed: () -> Unit = {}) {
 
     fun switch(text: String, get: () -> Boolean, set: (Boolean) -> Unit): View = LinearLayout(c).apply {
         gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(46f)
-        val s = android.widget.Switch(c).apply { isChecked = get(); isClickable = false; isFocusable = false
-            thumbTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
-            trackTintList = android.content.res.ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(0xFF4F46E5.toInt(), 0xFF5F6368.toInt())) }
+        val s = Toggle(c).apply { on = get() }
         addView(TextView(c).apply { this.text = text; textSize = 14f; setTextColor(Color.WHITE) }, LinearLayout.LayoutParams(0, -2, 1f))
-        addView(s)
+        addView(s, LinearLayout.LayoutParams(dp(42f), dp(24f)))
         contentDescription = text
-        setOnClickListener { s.isChecked = !s.isChecked; set(s.isChecked); changed() }
+        setOnClickListener { s.on = !s.on; set(s.on); changed() }
     }
     private fun stepper(text: String, get: () -> Int, set: (Int) -> Unit): View = LinearLayout(c).apply {
         gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(48f)
@@ -73,4 +71,15 @@ class ViewerMenu(private val c: Context, private val changed: () -> Unit = {}) {
         }, LinearLayout.LayoutParams(0, dp(42f), if (k == 3) 1.6f else 1f).apply { if (k > 0) marginStart = dp(6f) })
     }
     fun syncParts(row: LinearLayout) { for (i in 0 until row.childCount) (row.getChildAt(i) as TextView).let { val on = it.tag == VideoRun.frac; (it.background as GradientDrawable).setColor(if (on) 0xFFFBBF24.toInt() else 0xFF3C4043.toInt()); it.setTextColor(if (on) 0xFF111111.toInt() else Color.WHITE) } }
+}
+
+/** สวิตช์วาดเอง (หน้าตาเหมือนกันทุกยี่ห้อ/ทุกธีม) */
+private class Toggle(c: Context) : View(c) {
+    var on = false; set(v) { field = v; invalidate() }
+    private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    override fun onDraw(k: android.graphics.Canvas) {
+        val h = height.toFloat(); val w = width.toFloat()
+        p.color = if (on) 0xFF6366F1.toInt() else 0xFF5F6368.toInt(); k.drawRoundRect(0f, 0f, w, h, h / 2, h / 2, p)
+        p.color = Color.WHITE; k.drawCircle(if (on) w - h / 2 else h / 2, h / 2, h / 2 - h * 0.12f, p)
+    }
 }

@@ -35,7 +35,7 @@ class ViewTest {
     @Before fun ready() {
         sh("input keyevent KEYCODE_WAKEUP"); sh("wm dismiss-keyguard"); sh("input keyevent KEYCODE_HOME")
         c.getSharedPreferences("framegrab", Context.MODE_PRIVATE)
-        Prefs.setVFade(c, false); Prefs.setVLive(c, true); Prefs.setVScrub(c, true); Prefs.setVHoldNum(c, true); Prefs.setVHoldSpeed(c, 7); Prefs.setVHoldStep(c, 1); Prefs.setExtractEvery(c, 0.1); Prefs.setNameFromScreen(c, false)
+        Prefs.setVHoldDrag(c, true); Prefs.setVFade(c, false); Prefs.setVLive(c, true); Prefs.setVScrub(c, true); Prefs.setVHoldNum(c, true); Prefs.setVHoldSpeed(c, 7); Prefs.setVHoldStep(c, 1); Prefs.setExtractEvery(c, 0.1); Prefs.setNameFromScreen(c, false)
     }
     private fun start(): Int {
         val f = File(c.cacheDir, "v.mp4"); ins.context.assets.open("v.mp4").use { i -> f.outputStream().use { i.copyTo(it) } }
@@ -76,7 +76,7 @@ class ViewTest {
         val p = VideoRun.pos; tap("เมนู"); tap("½"); Thread.sleep(700); assertEquals("เอากลับมา ไม่แตกใหม่", p, VideoRun.pos); ordered(half)
         tap("เมนู"); tap("ทั้งคลิป"); wait("ครบคลิป", 120) { !VideoRun.busy }; Thread.sleep(500); println("view full ${files().size}"); assertTrue(files().size >= n - 2); ordered(files().size)
         // เมนูหมวดย่อย + ตั้งค่า
-        tap("เมนู"); tap("กดปุ่ม ‹ › ค้าง"); shot("v_menu_hold"); tap("เพิ่มความเร็ว (ภาพ/วิ)"); assertEquals(8, Prefs.vHoldSpeed(c)); sh("input keyevent KEYCODE_BACK"); Thread.sleep(400); assertNotNull(viewer())
+        tap("เมนู"); tap("กดปุ่ม ‹ › ค้าง"); tap("ลากขึ้น = เร็ว · ลากลง = ถอย"); assertFalse(Prefs.vHoldDrag(c)); shot("v_menu_hold"); Prefs.setVHoldDrag(c, true); tap("เพิ่มความเร็ว (ภาพ/วิ)"); assertEquals(8, Prefs.vHoldSpeed(c)); sh("input keyevent KEYCODE_BACK"); Thread.sleep(400); assertNotNull(viewer())
         tap("เมนู"); tap("บันทึก · แชร์ · ลบ"); val k = files().size; tap("ลบภาพนี้"); assertEquals(k - 1, files().size); assertEquals(k - 1, size())
     }
     @Test fun waitForAll_whenLiveOff_andFade() {
