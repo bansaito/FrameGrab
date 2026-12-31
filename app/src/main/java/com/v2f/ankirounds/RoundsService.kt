@@ -375,12 +375,17 @@ class RoundsService : AccessibilityService() {
                 val restore = beforeReset?.takeIf { it.first == g }?.third
                 // ↺ อิงพรีเซ็ตที่ใช้อยู่: 1·1·1 → เริ่มใหม่ = 1·1·1
                 val byPreset = prefs.featResetPreset && prefs.featStepPresets && prefs.presetIndex(g) >= 0
-                for ((i, d) in prefs.deckSlots(g)) {
+                val slotsG = prefs.deckSlots(g)
+                // ↺ เริ่มใหม่ด้วยค่าคงที่ (1·1·1) · พรีเซ็ตเพิ่มครั้งละ (เช่น 2·1·1) คงเดิม
+                val fixed = if (prefs.featResetFixed) prefs.resetFor(slotsG.size) else null
+                var k = -1
+                for ((i, d) in slotsG) {
+                    k++
                     val info = AnkiApi.find(all, d.name)
                         ?: throw Automator.StepFailed("ไม่พบ deck \"${d.name}\" ใน AnkiDroid")
                     val cur = info.reviewsPerDay
                     prev[d.name] = cur
-                    val start = if (byPreset) d.step else d.base   // ค่าเริ่ม (ตั้งในแอป ค่าเริ่มต้น 2/1/1) ใช้กับ ↺
+                    val start = fixed?.get(k) ?: if (byPreset) d.step else d.base   // ค่าเริ่ม ใช้กับ ↺ และเป็นพื้นของ ↶
                     val want = when (kind) {
                         Kind.BUMP -> cur + d.step
                         Kind.UNDO -> (cur - d.step).coerceAtLeast(start)

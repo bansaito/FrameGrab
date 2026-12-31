@@ -194,7 +194,34 @@ class MainActivity : Activity() {
         featSwitch("      ↳ บอกการ์ดที่เหลือของแต่ละชุด", prefs.featGroupRemaining) { prefs.featGroupRemaining = it }
         featSwitch("ปุ่ม ↶ ย้อน 1 รอบ ในเมนู", prefs.featUndo) { prefs.featUndo = it }
         featSwitch("พรีเซ็ตเพิ่มครั้งละ 1·1·1 / 2·1·1 ในเมนู (แตะ = สลับ)", prefs.featStepPresets) { prefs.featStepPresets = it }
-        featSwitch("      ↳ ↺ เริ่มใหม่ตามพรีเซ็ตที่ใช้อยู่ (1·1·1 → 1·1·1)", prefs.featResetPreset) { prefs.featResetPreset = it }
+        featSwitch("↺ เริ่มใหม่ด้วยค่าคงที่ (ไม่เปลี่ยนพรีเซ็ตที่ใช้อยู่)", prefs.featResetFixed) { prefs.featResetFixed = it }
+        root.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(px(24), 0, 0, px(6))
+            addView(TextView(this@MainActivity).apply {
+                text = "เริ่มใหม่ด้วย  "; setTextColor(Color.parseColor("#9CA3AF")); textSize = 13f
+            })
+            addView(EditText(this@MainActivity).apply {
+                setText(prefs.resetValues.joinToString(" "))
+                setTextColor(Color.WHITE); textSize = 14f
+                inputType = android.text.InputType.TYPE_CLASS_TEXT
+                hint = "1 1 1"; setHintTextColor(Color.parseColor("#6B7280"))
+                minWidth = px(90)
+                addTextChangedListener(object : android.text.TextWatcher {
+                    override fun beforeTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
+                    override fun onTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
+                    override fun afterTextChanged(e: android.text.Editable?) {
+                        val v = e.toString().split(" ", ",", "·").mapNotNull { it.trim().toIntOrNull() }
+                        if (v.isNotEmpty()) prefs.resetValues = v
+                    }
+                })
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = "  (ตามลำดับ deck ในชุด)"; setTextColor(Color.parseColor("#6B7280")); textSize = 12f
+            })
+        })
+        featSwitch("      ↳ ปิดค่าคงที่แล้ว: ↺ ตามพรีเซ็ตที่ใช้อยู่", prefs.featResetPreset) { prefs.featResetPreset = it }
         featSwitch("ช่องค้นหาในหน้าเลือก deck", prefs.featSearch) { prefs.featSearch = it }
 
         section("⚡ ความเร็ว", "speed", false)

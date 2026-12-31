@@ -274,6 +274,20 @@ class Prefs(ctx: Context) {
         for ((k, slot) in slots.withIndex()) setDeck(g, slot.first, slot.second.copy(step = vals[k]))
     }
 
+    /** ↺ เริ่มใหม่ = ค่าคงที่ (ค่าเริ่มต้น 1·1·1) ไม่แตะพรีเซ็ตเพิ่มครั้งละที่ใช้อยู่ */
+    var featResetFixed: Boolean
+        get() = p.getBoolean("feat_reset_fixed", true)
+        set(v) = p.edit().putBoolean("feat_reset_fixed", v).apply()
+
+    /** ค่าที่ ↺ เริ่มใหม่ ตั้งให้ แต่ละ deck ตามลำดับในชุด เช่น [1,1,1] (deck เกิน = ใช้ตัวสุดท้าย) */
+    var resetValues: List<Int>
+        get() = (p.getString("reset_values", "1,1,1") ?: "1,1,1")
+            .split(",", " ", "·").mapNotNull { it.trim().toIntOrNull()?.coerceAtLeast(0) }
+            .ifEmpty { listOf(1) }
+        set(v) = p.edit().putString("reset_values", v.joinToString(",")).apply()
+
+    fun resetFor(n: Int): List<Int> = fit(resetValues, n)
+
     /** ↺ เริ่มใหม่ = ค่าของพรีเซ็ตที่ใช้อยู่ (1·1·1 → 1·1·1) แทนช่อง "เริ่ม" */
     var featResetPreset: Boolean
         get() = p.getBoolean("feat_reset_preset", true)
