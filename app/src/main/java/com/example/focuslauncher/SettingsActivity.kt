@@ -46,6 +46,7 @@ class SettingsActivity : Activity() {
     private lateinit var root: LinearLayout
     private lateinit var a11yStatus: TextView
     private lateinit var grayCard: LinearLayout
+    private lateinit var grayBox: LinearLayout
     private lateinit var grayPerm: TextView
     private lateinit var usageRow: LinearLayout
     private lateinit var selectedCard: LinearLayout
@@ -78,6 +79,7 @@ class SettingsActivity : Activity() {
         else
             "⚠️ ยังไม่ได้เปิดการตรวจจับแอป: ตอนนี้จะเตือนเฉพาะเมื่อแตะไอคอนโฟกัส และจะไม่พากลับหน้าโฮมเมื่อครบ 5 นาที"
         renderGrayCard()
+        renderGraySlots()
         grayPerm.text = if (GrayMode.hasPermission(this)) "✅ ให้สิทธิ์ปรับสีจอแล้ว"
             else "⚠️ ยังไม่ได้ให้สิทธิ์ปรับสีจอ: เสียบสาย USB กับคอม (เปิด USB debugging) แล้วรันคำสั่งนี้ครั้งเดียว"
         usage = loadUsageToday()
@@ -491,62 +493,171 @@ class SettingsActivity : Activity() {
             })
         })
 
-        // วัน
-        val dayRow = LinearLayout(this).apply { setPadding(0, dp(8), 0, dp(4)) }
-        val names = listOf(2 to "จ", 3 to "อ", 4 to "พ", 5 to "พฤ", 6 to "ศ", 7 to "ส", 1 to "อา")
-        val btns = mutableMapOf<Int, Button>()
-        fun paint() {
-            val d = GrayMode.days(this)
-            btns.forEach { (k, b) ->
-                b.background = android.graphics.drawable.GradientDrawable().apply {
-                    cornerRadius = dp(14).toFloat()
-                    setColor(if (k in d) 0xFF3F51B5.toInt() else 0x00000000)
-                    setStroke(dp(1), if (k in d) 0xFF3F51B5.toInt() else 0xFFC5C6D0.toInt())
-                }
-                b.setTextColor(if (k in d) 0xFFFFFFFF.toInt() else 0xFF1B1B1F.toInt())
-            }
-        }
-        names.forEach { (k, n) ->
-            val b = Button(this).apply {
-                text = n; textSize = 12f; isAllCaps = false; minWidth = 0; minimumWidth = 0
-                minHeight = 0; minimumHeight = 0; setPadding(0, dp(6), 0, dp(6)); stateListAnimator = null
-                setOnClickListener {
-                    val d = GrayMode.days(this@SettingsActivity).toMutableSet()
-                    if (k in d) d.remove(k) else d.add(k)
-                    GrayMode.setDays(this@SettingsActivity, d); paint(); renderGrayCard()
-                }
-            }
-            btns[k] = b
-            dayRow.addView(b, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(2), 0, dp(2), 0) })
-        }
-        paint()
-        root.addView(dayRow)
+        grayBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(grayBox)
+        renderGraySlots()
+    }
 
-        // เวลา
-        val timeRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        val startBtn = Button(this); val endBtn = Button(this)
-        fun label() {
-            startBtn.text = "เริ่ม " + GrayMode.fmt(GrayMode.start(this))
-            endBtn.text = "ถึง " + GrayMode.fmt(GrayMode.end(this))
+    private val DAY_NAMES = listOf(2 to "จ", 3 to "อ", 4 to "พ", 5 to "พฤ", 6 to "ศ", 7 to "ส", 1 to "อา")
+
+    private fun pickTime(cur: Int, title: String, done: (Int) -> Unit) {
+        android.app.TimePickerDialog(this, { _, h, m -> done(h * 60 + m) }, cur / 60, cur % 60, true)
+            .apply { setTitle(title) }.show()
+    }
+
+    private fun roundBg(color: Int, radius: Int = 14) = GradientDrawable().apply {
+        cornerRadius = dp(radius).toFloat(); setColor(color)
+    }
+
+    /** ส่วนช่วงเวลา: โหมดวันหยุด + รายการช่วงเวลาแบบบรรทัดเดียว */
+    private fun renderGraySlots() {
+        val box = grayBox; box.removeAllViews()
+        val hol = GrayMode.holidayActive(this)
+
+        // ---- โหมดวันหยุด ----
+        if (hol) {
+            box.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = roundBg(0xFFFAEEDA.toInt())
+                setPadding(dp(14), dp(10), dp(14), dp(8))
+                addView(TextView(this@SettingsActivity).apply {
+                    text = "🏖 วันหยุด · ${GrayMode.fmt(GrayMode.holStart(this@SettingsActivity))}–${GrayMode.fmt(GrayMode.holEnd(this@SettingsActivity))}" +
+                        " · เหลือ ${GrayMode.holDaysLeft(this@SettingsActivity)} วัน"
+                    textSize = 15f; setTextColor(0xFF633806.toInt())
+                })
+                addView(TextView(this@SettingsActivity).apply {
+                    text = "ช่วงปกติพักไว้ให้ ครบแล้วกลับมาเอง"; textSize = 12f; setTextColor(0xFF854F0B.toInt())
+                })
+                addView(LinearLayout(this@SettingsActivity).apply {
+                    gravity = Gravity.END
+                    addView(Button(this@SettingsActivity).apply {
+                        text = "แก้ไข"; textSize = 12f; setOnClickListener { holidayDialog() }
+                    })
+                    addView(Button(this@SettingsActivity).apply {
+                        text = "จบวันหยุด"; textSize = 12f
+                        setOnClickListener { GrayMode.stopHoliday(this@SettingsActivity); renderGraySlots(); renderGrayCard() }
+                    })
+                })
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { setMargins(0, dp(8), 0, dp(6)) })
+        } else {
+            box.addView(Button(this).apply {
+                text = "🏖  โหมดวันหยุด (1–4 วัน)"; textSize = 14f
+                setOnClickListener { holidayDialog() }
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { setMargins(0, dp(8), 0, dp(4)) })
         }
-        fun pick(isStart: Boolean) {
-            val cur = if (isStart) GrayMode.start(this) else GrayMode.end(this)
-            android.app.TimePickerDialog(this, { _, h, m ->
-                val v = h * 60 + m
-                if (isStart) GrayMode.setTimes(this, v, GrayMode.end(this)) else GrayMode.setTimes(this, GrayMode.start(this), v)
-                label(); renderGrayCard()
-            }, cur / 60, cur % 60, true).show()
+
+        // ---- รายการช่วงเวลา ----
+        val list = GrayMode.slots(this).toMutableList()
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = roundBg(0xFFF3F3F8.toInt())
+            setPadding(dp(10), dp(2), dp(4), dp(2))
+            alpha = if (hol) 0.45f else 1f
         }
-        startBtn.setOnClickListener { pick(true) }
-        endBtn.setOnClickListener { pick(false) }
-        label()
-        timeRow.addView(startBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        timeRow.addView(endBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        root.addView(timeRow)
-        root.addView(TextView(this).apply {
-            text = "เวลาเริ่มเท่ากับเวลาสิ้นสุด = ทั้งวัน · ข้ามเที่ยงคืนได้ เช่น 22:00–06:00"
-            textSize = 12f; setPadding(0, dp(2), 0, dp(4))
+        if (hol) card.addView(TextView(this).apply { text = "พักไว้ระหว่างวันหยุด"; textSize = 11f; setPadding(dp(2), dp(6), 0, 0) })
+        list.forEachIndexed { i, sl ->
+            val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(4), 0, dp(4)) }
+            row.addView(TextView(this).apply {
+                text = "${GrayMode.fmt(sl.start)}–${GrayMode.fmt(sl.end)}"; textSize = 15f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setPadding(dp(4), dp(10), dp(6), dp(10))
+                setOnClickListener {
+                    pickTime(sl.start, "เวลาเริ่ม") { s0 ->
+                        pickTime(sl.end, "เวลาสิ้นสุด") { e0 ->
+                            list[i] = sl.copy(start = s0, end = e0); GrayMode.saveSlots(this@SettingsActivity, list)
+                            renderGraySlots(); renderGrayCard()
+                        }
+                    }
+                }
+            })
+            val days = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+            DAY_NAMES.forEach { (k, n) ->
+                val on = k in sl.days
+                days.addView(TextView(this).apply {
+                    text = n; textSize = 12f; gravity = Gravity.CENTER
+                    setTextColor(if (on) 0xFF3C3489.toInt() else 0xFF9E9E9E.toInt())
+                    if (on) typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    background = if (on) roundBg(0xFFE3E0FB.toInt(), 13) else null
+                    contentDescription = n + if (on) " เลือกอยู่" else " ไม่ได้เลือก"
+                    setOnClickListener {
+                        val d = sl.days.toMutableSet(); if (k in d) d.remove(k) else d.add(k)
+                        list[i] = sl.copy(days = d); GrayMode.saveSlots(this@SettingsActivity, list)
+                        renderGraySlots(); renderGrayCard()
+                    }
+                }, LinearLayout.LayoutParams(0, dp(34), 1f).apply { setMargins(dp(1), 0, dp(1), 0) })
+            }
+            row.addView(days, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(TextView(this).apply {
+                text = "✕"; textSize = 15f; gravity = Gravity.CENTER; setTextColor(0xFF9E9E9E.toInt())
+                contentDescription = "ลบช่วงเวลานี้"
+                setOnClickListener {
+                    android.app.AlertDialog.Builder(this@SettingsActivity)
+                        .setMessage("ลบช่วง ${GrayMode.fmt(sl.start)}–${GrayMode.fmt(sl.end)} ?")
+                        .setPositiveButton("ลบ") { _, _ ->
+                            list.removeAt(i); GrayMode.saveSlots(this@SettingsActivity, list); renderGraySlots(); renderGrayCard()
+                        }.setNegativeButton("ยกเลิก", null).show()
+                }
+            }, LinearLayout.LayoutParams(dp(36), dp(40)))
+            card.addView(row)
+        }
+        card.addView(TextView(this).apply {
+            text = "+ เพิ่มช่วงเวลา"; textSize = 14f; setTextColor(0xFF3F51B5.toInt()); gravity = Gravity.CENTER
+            setPadding(0, dp(12), 0, dp(12))
+            setOnClickListener {
+                list.add(GrayMode.Slot(21 * 60, 23 * 60, (1..7).toSet()))
+                GrayMode.saveSlots(this@SettingsActivity, list); renderGraySlots(); renderGrayCard()
+            }
         })
+        box.addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { setMargins(0, dp(4), 0, 0) })
+        box.addView(TextView(this).apply {
+            text = "แตะเวลาเพื่อแก้ · แตะตัวอักษรวันเพื่อเลือก · เริ่มเท่ากับสิ้นสุด = ทั้งวัน · ข้ามเที่ยงคืนได้"
+            textSize = 12f; setPadding(dp(2), dp(4), 0, dp(4))
+        })
+    }
+
+    /** ตั้งโหมดวันหยุด: จำนวนวัน 1–4 + ช่วงเวลา */
+    private fun holidayDialog() {
+        var n = 1
+        var s0 = GrayMode.holStart(this); var e0 = GrayMode.holEnd(this)
+        if (GrayMode.holidayActive(this)) n = GrayMode.holDaysLeft(this).coerceIn(1, 4)
+        val v = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
+        v.addView(TextView(this).apply { text = "จำนวนวัน (นับวันนี้เป็นวันแรก)"; textSize = 13f })
+        val dayRow = LinearLayout(this).apply { setPadding(0, dp(6), 0, dp(10)) }
+        val chips = (1..4).map { k ->
+            TextView(this).apply { text = "$k วัน"; textSize = 14f; gravity = Gravity.CENTER; setPadding(0, dp(10), 0, dp(10)) }
+                .also { dayRow.addView(it, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(3), 0, dp(3), 0) }) }
+        }
+        val endInfo = TextView(this).apply { textSize = 12f }
+        fun paint() {
+            chips.forEachIndexed { i, t ->
+                val on = i + 1 == n
+                t.background = GradientDrawable().apply {
+                    cornerRadius = dp(18).toFloat(); setColor(if (on) 0xFFEF9F27.toInt() else 0)
+                    setStroke(dp(1), if (on) 0xFFBA7517.toInt() else 0xFFC5C6D0.toInt())
+                }
+                t.setTextColor(if (on) 0xFF412402.toInt() else 0xFF1B1B1F.toInt())
+            }
+            val last = java.util.Calendar.getInstance().apply { add(java.util.Calendar.DAY_OF_MONTH, n - 1) }
+            endInfo.text = "ถึงสิ้นวัน " + java.text.SimpleDateFormat("EEE d MMM", java.util.Locale("th", "TH")).format(last.time) +
+                " แล้วกลับเป็นช่วงปกติเอง"
+        }
+        chips.forEachIndexed { i, t -> t.setOnClickListener { n = i + 1; paint() } }
+        v.addView(dayRow)
+        v.addView(TextView(this).apply { text = "ช่วงเวลาจอเทาในวันหยุด"; textSize = 13f })
+        val tRow = LinearLayout(this)
+        val sb = Button(this); val eb = Button(this)
+        fun lab() { sb.text = "เริ่ม " + GrayMode.fmt(s0); eb.text = "ถึง " + GrayMode.fmt(e0) }
+        sb.setOnClickListener { pickTime(s0, "เวลาเริ่ม") { s0 = it; lab() } }
+        eb.setOnClickListener { pickTime(e0, "เวลาสิ้นสุด") { e0 = it; lab() } }
+        tRow.addView(sb, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        tRow.addView(eb, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        v.addView(tRow); v.addView(endInfo)
+        lab(); paint()
+        android.app.AlertDialog.Builder(this).setTitle("🏖 โหมดวันหยุด").setView(v)
+            .setPositiveButton("เริ่มวันหยุด") { _, _ ->
+                GrayMode.startHoliday(this, n, s0, e0); renderGraySlots(); renderGrayCard()
+            }
+            .setNegativeButton("ยกเลิก", null).show()
     }
 
     /** การ์ดบนสุด: ยกเว้นรอบนี้ (ไม่บันทึก) + ปิดจอเทาเดี๋ยวนี้ */

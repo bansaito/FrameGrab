@@ -42,29 +42,79 @@ object GrayMode {
     fun appOn(c: Context, pkg: String) = sp(c).getBoolean("gray_app_$pkg", false)
     fun setAppOn(c: Context, pkg: String, v: Boolean) { sp(c).edit().putBoolean("gray_app_$pkg", v).apply(); refresh(c) }
 
-    /** วันในสัปดาห์แบบ Calendar (1 = อาทิตย์ … 7 = เสาร์) ค่าเริ่มต้นทุกวัน */
-    fun days(c: Context): Set<Int> =
-        (sp(c).getString("gray_days", "1,2,3,4,5,6,7") ?: "").split(",").mapNotNull { it.toIntOrNull() }.toSet()
-    fun setDays(c: Context, d: Set<Int>) { sp(c).edit().putString("gray_days", d.sorted().joinToString(",")).apply(); refresh(c) }
+    // ---------- ช่วงเวลา (หลายช่วง) ----------
+    /** ช่วงเวลาหนึ่งช่วง: เริ่ม/สิ้นสุดเป็นนาทีนับจากเที่ยงคืน (เท่ากัน = ทั้งวัน), วันแบบ Calendar (1 = อาทิตย์ … 7 = เสาร์) */
+    data class Slot(val start: Int, val end: Int, val days: Set<Int>)
 
-    /** เวลาเริ่ม/สิ้นสุด (นาทีนับจากเที่ยงคืน) เริ่ม = สิ้นสุด แปลว่าทั้งวัน */
-    fun start(c: Context) = sp(c).getInt("gray_start", 0)
-    fun end(c: Context) = sp(c).getInt("gray_end", 0)
-    fun setTimes(c: Context, s: Int, e: Int) { sp(c).edit().putInt("gray_start", s).putInt("gray_end", e).apply(); refresh(c) }
+    fun slots(c: Context): List<Slot> {
+        val p = sp(c)
+        val raw = p.getString("gray_slots", null)
+        if (raw == null) {
+            // ย้ายค่าจากเวอร์ชันเดิม (ช่วงเดียว) มาเป็นช่วงแรก
+            val d = (p.getString("gray_days", "1,2,3,4,5,6,7") ?: "").split(",").mapNotNull { it.toIntOrNull() }.toSet()
+            val one = listOf(Slot(p.getInt("gray_start", 0), p.getInt("gray_end", 0), d))
+            saveSlots(c, one, false); return one
+        }
+        return try {
+            val arr = org.json.JSONArray(raw)
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                val ds = o.getJSONArray("d")
+                Slot(o.getInt("s"), o.getInt("e"), (0 until ds.length()).map { ds.getInt(it) }.toSet())
+            }
+        } catch (e: Exception) { emptyList() }
+    }
+
+    fun saveSlots(c: Context, list: List<Slot>, doRefresh: Boolean = true) {
+        val arr = org.json.JSONArray()
+        list.forEach { sl -> arr.put(org.json.JSONObject().put("s", sl.start).put("e", sl.end)
+            .put("d", org.json.JSONArray(sl.days.sorted()))) }
+        sp(c).edit().putString("gray_slots", arr.toString()).apply()
+        if (doRefresh) refresh(c)
+    }
 
     fun fmt(min: Int) = String.format(Locale.US, "%02d:%02d", min / 60, min % 60)
 
     fun hasPermission(c: Context) =
         c.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED
 
+    // ---------- โหมดวันหยุด: แทนช่วงปกติชั่วคราว 1–4 วัน แล้วปิดเอง ----------
+    fun holStart(c: Context) = sp(c).getInt("gray_hol_s", 10 * 60)
+    fun holEnd(c: Context) = sp(c).getInt("gray_hol_e", 22 * 60)
+    fun holUntil(c: Context) = sp(c).getLong("gray_hol_until", 0L)
+    fun holidayActive(c: Context): Boolean {
+        val u = holUntil(c)
+        if (u == 0L) return false
+        if (System.currentTimeMillis() >= u) { sp(c).edit().remove("gray_hol_until").apply(); return false }
+        return true
+    }
+    /** เริ่มวันหยุด n วัน (นับวันนี้เป็นวันแรก) สิ้นสุดเที่ยงคืนหลังวันสุดท้าย */
+    fun startHoliday(c: Context, n: Int, s: Int, e: Int) {
+        val end = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            add(Calendar.DAY_OF_MONTH, n.coerceIn(1, 4))
+        }
+        sp(c).edit().putLong("gray_hol_until", end.timeInMillis).putInt("gray_hol_s", s).putInt("gray_hol_e", e)
+            .putInt("gray_hol_n", n).apply()
+        refresh(c)
+    }
+    fun stopHoliday(c: Context) { sp(c).edit().remove("gray_hol_until").apply(); refresh(c) }
+    /** เหลืออีกกี่วัน (รวมวันนี้) */
+    fun holDaysLeft(c: Context): Int {
+        val ms = holUntil(c) - System.currentTimeMillis()
+        return if (ms <= 0) 0 else ((ms + 86_399_999L) / 86_400_000L).toInt()
+    }
+
     // ---------- รอบ (ช่วงเวลาที่กำลังทำงาน) ----------
-    /** รหัสรอบปัจจุบัน (วันเวลาเริ่มของรอบ) หรือ null ถ้าตอนนี้อยู่นอกช่วงเวลา */
-    fun roundId(c: Context, now: Calendar = Calendar.getInstance()): String? {
-        val s = start(c); val e = end(c); val d = days(c)
+    /** ช่วงที่กำลังทำงาน: รหัสรอบ + เวลาสิ้นสุด */
+    private data class Active(val id: String, val slot: Slot)
+
+    private fun match(sl: Slot, tag: String, now: Calendar): String? {
+        val s = sl.start; val e = sl.end; val d = sl.days
         val t = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
         val day = now.get(Calendar.DAY_OF_WEEK)
-        fun id(cal: Calendar) = String.format(Locale.US, "%04d%02d%02d-%04d",
-            cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH), s)
+        fun id(cal: Calendar) = String.format(Locale.US, "%s-%04d%02d%02d-%04d-%04d", tag,
+            cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH), s, e)
         if (s == e) return if (day in d) id(now) else null            // ทั้งวัน
         if (s < e) return if (day in d && t >= s && t < e) id(now) else null
         // ข้ามเที่ยงคืน เช่น 22:00–06:00
@@ -73,8 +123,23 @@ object GrayMode {
         return if (prev.get(Calendar.DAY_OF_WEEK) in d && t < e) id(prev) else null
     }
 
+    private fun active(c: Context, now: Calendar = Calendar.getInstance()): Active? {
+        if (holidayActive(c)) {
+            val sl = Slot(holStart(c), holEnd(c), (1..7).toSet())
+            return match(sl, "hol", now)?.let { Active(it, sl) }
+        }
+        slots(c).forEachIndexed { i, sl -> match(sl, "s$i", now)?.let { return Active(it, sl) } }
+        return null
+    }
+
+    /** รหัสรอบปัจจุบัน หรือ null ถ้าตอนนี้อยู่นอกทุกช่วง */
+    fun roundId(c: Context, now: Calendar = Calendar.getInstance()): String? = active(c, now)?.id
+
     /** เวลาสิ้นสุดของรอบนี้ (ข้อความ) */
-    fun endText(c: Context) = if (start(c) == end(c)) "เที่ยงคืน" else fmt(end(c)) + " น."
+    fun endText(c: Context): String {
+        val sl = active(c)?.slot ?: return ""
+        return if (sl.start == sl.end) "เที่ยงคืน" else fmt(sl.end) + " น."
+    }
 
     // ---------- ยกเว้นรอบนี้ (ไม่บันทึกข้ามรอบ) ----------
     fun tempExceptions(c: Context): Set<String> {
