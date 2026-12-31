@@ -217,12 +217,14 @@ class ViewerActivity : Activity() {
             addView(scrubBar, LinearLayout.LayoutParams(0, dp(50f), 1f)); addView(scrubNum)
             visibility = View.GONE
         }
-        root.addView(scrub, FrameLayout.LayoutParams(minOf(dp(640f), resources.displayMetrics.widthPixels * 8 / 10), -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(2f) })
+        root.addView(scrub, FrameLayout.LayoutParams(minOf(dp(640f), resources.displayMetrics.widthPixels * 8 / 10), -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(34f) })
         // ไม่ให้แถบปุ่มระบบ (■ ● ◀) บังแถบเลื่อน/ภาพย่อ
         root.setOnApplyWindowInsetsListener { _, w ->
             val nav = if (Build.VERSION.SDK_INT >= 30) maxOf(w.getInsets(WindowInsets.Type.navigationBars()).bottom, w.getInsets(WindowInsets.Type.mandatorySystemGestures()).bottom) else   // โซนปัดของระบบ = ลากบาร์แล้วหลุด
                 @Suppress("DEPRECATION") w.systemWindowInsetBottom
-            (scrub.layoutParams as FrameLayout.LayoutParams).let { if (it.bottomMargin != nav + dp(2f)) { it.bottomMargin = nav + dp(2f); scrub.layoutParams = it } }
+            // บางเครื่องแจ้ง 0 ทั้งที่ยังปัดขอบล่างได้ (ซ่อนขีดบอกท่าทาง) → เว้นอย่างน้อย 32dp ไม่ให้ลากบาร์แล้วหลุด
+            val m = maxOf(nav, dp(32f)) + dp(2f)
+            (scrub.layoutParams as FrameLayout.LayoutParams).let { if (it.bottomMargin != m) { it.bottomMargin = m; scrub.layoutParams = it } }
             bottom.setPadding(dp(8f), dp(10f), dp(8f), nav + dp(14f))
             w
         }
