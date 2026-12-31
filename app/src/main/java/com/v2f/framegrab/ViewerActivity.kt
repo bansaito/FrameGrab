@@ -220,7 +220,8 @@ class ViewerActivity : Activity() {
         root.addView(scrub, FrameLayout.LayoutParams(minOf(dp(640f), resources.displayMetrics.widthPixels * 8 / 10), -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(2f) })
         // ไม่ให้แถบปุ่มระบบ (■ ● ◀) บังแถบเลื่อน/ภาพย่อ
         root.setOnApplyWindowInsetsListener { _, w ->
-            val nav = if (Build.VERSION.SDK_INT >= 30) w.getInsets(WindowInsets.Type.navigationBars()).bottom else @Suppress("DEPRECATION") w.systemWindowInsetBottom
+            val nav = if (Build.VERSION.SDK_INT >= 30) maxOf(w.getInsets(WindowInsets.Type.navigationBars()).bottom, w.getInsets(WindowInsets.Type.mandatorySystemGestures()).bottom) else   // โซนปัดของระบบ = ลากบาร์แล้วหลุด
+                @Suppress("DEPRECATION") w.systemWindowInsetBottom
             (scrub.layoutParams as FrameLayout.LayoutParams).let { if (it.bottomMargin != nav + dp(2f)) { it.bottomMargin = nav + dp(2f); scrub.layoutParams = it } }
             bottom.setPadding(dp(8f), dp(10f), dp(8f), nav + dp(14f))
             w

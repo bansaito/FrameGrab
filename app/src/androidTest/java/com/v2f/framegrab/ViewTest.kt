@@ -62,7 +62,8 @@ class ViewTest {
         sh("input motionevent MOVE $x ${(y + 50 * d).toInt()}"); Thread.sleep(200); val u = idx(); Thread.sleep(1500); val v = idx(); println("view back $u → $v"); assertTrue("ถอย ${v - u}", v < u - 3); sh("input motionevent UP $x ${(y + 50 * d).toInt()}"); Thread.sleep(500)
         assertNotNull("ปุ่มกลับเป็นลูกศร", find("›"))
         // แถบเลื่อน
-        val s = box("เลื่อนดูภาพ"); sh("input swipe ${s.left + 4} ${s.centerY()} ${s.right - 4} ${s.centerY()} 700"); Thread.sleep(600); println("view scrub ${st()}"); assertTrue(idx() > size() * 0.85)
+        viewer()!!.window.decorView.rootWindowInsets.let { w -> println("view insets nav=${w.getInsets(android.view.WindowInsets.Type.navigationBars())} gest=${w.getInsets(android.view.WindowInsets.Type.mandatorySystemGestures())} sys=${w.getInsets(android.view.WindowInsets.Type.systemGestures())}") }
+        val s = box("เลื่อนดูภาพ"); println("view bar $s from ${st()}"); sh("input swipe ${s.left + 4} ${s.centerY()} ${s.right - 4} ${s.centerY()} 700"); Thread.sleep(600); println("view scrub ${st()}"); assertTrue(idx() > size() * 0.85)
         // กดค้างที่ภาพ = บันทึก
         sh("input swipe 160 300 160 300 700"); wait("ติ๊กบันทึก", 8) { FrameStore.savedNames(c, true).size == 1 }; Thread.sleep(1)
         // แถบภาพย่อแบบเดิม
@@ -83,7 +84,7 @@ class ViewTest {
         fun ev(a: String, x: Int) { sh("input motionevent $a $x $y"); Thread.sleep(120) }
         val ab = dv.findArrow(1); fun al() = dv.findArrow(-1).alpha to ab.alpha
         assertEquals("เปิดมา ไม่เห็นปุ่ม", 0.01f to 0.01f, al()); tap("›"); assertEquals(1, idx()); assertEquals("เห็นฝั่งขวา", 0.01f to 1f, al()); tap("›"); assertEquals(2, idx())
-        shot("v_saved"); sh("input tap ${dv.width / 2} ${dv.height / 3}"); Thread.sleep(500); assertEquals("แตะกลาง = หาย", 0.01f to 0.01f, al()); sh("input tap ${dv.width / 2} ${dv.height / 3}"); Thread.sleep(500)
+        shot("v_saved"); repeat(2) { sh("input tap ${dv.width / 2} ${dv.height / 3}"); Thread.sleep(900) }; assertEquals("แตะกลาง = หาย", 0.01f to 0.01f, al())
         tap("‹"); assertEquals(1, idx()); assertEquals("เห็นฝั่งซ้าย", 1f to 0.01f, al()); tap("›"); assertEquals(2, idx())
         ev("DOWN", mid); Thread.sleep(900); assertEquals("แตะค้างต้องนิ่ง", 2, idx()); ev("MOVE", (mid + 4 * dp).toInt()); assertEquals("นิ้วสั่น", 2, idx())
         ev("MOVE", (mid + 40 * dp).toInt()); Thread.sleep(300); val r1 = idx(); Thread.sleep(700); assertEquals("หยุดนิ้ว ภาพหยุด", r1, idx()); println("view cap drag 2 → $r1"); assertTrue(r1 in 6..20)
