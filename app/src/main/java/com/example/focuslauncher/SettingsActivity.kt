@@ -621,27 +621,29 @@ class SettingsActivity : Activity() {
         var s0 = GrayMode.holStart(this); var e0 = GrayMode.holEnd(this)
         if (GrayMode.holidayActive(this)) n = GrayMode.holDaysLeft(this).coerceIn(1, 4)
         val v = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
-        v.addView(TextView(this).apply { text = "จำนวนวัน (นับวันนี้เป็นวันแรก)"; textSize = 13f })
-        val dayRow = LinearLayout(this).apply { setPadding(0, dp(6), 0, dp(10)) }
-        val chips = (1..4).map { k ->
-            TextView(this).apply { text = "$k วัน"; textSize = 14f; gravity = Gravity.CENTER; setPadding(0, dp(10), 0, dp(10)) }
-                .also { dayRow.addView(it, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(3), 0, dp(3), 0) }) }
+        v.addView(TextView(this).apply { text = "จำนวนวัน (นับวันนี้เป็นวันแรก · สูงสุด 4)"; textSize = 13f })
+        val dayRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(6), 0, dp(10)) }
+        fun stepBtn(t: String) = TextView(this).apply {
+            text = t; textSize = 22f; gravity = Gravity.CENTER
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setStroke(dp(1), 0xFFC5C6D0.toInt()) }
         }
+        val minus = stepBtn("−"); val plus = stepBtn("+")
+        val num = TextView(this).apply { textSize = 22f; gravity = Gravity.CENTER; typeface = android.graphics.Typeface.DEFAULT_BOLD }
+        dayRow.addView(minus, LinearLayout.LayoutParams(dp(48), dp(48)))
+        dayRow.addView(num, LinearLayout.LayoutParams(dp(96), LinearLayout.LayoutParams.WRAP_CONTENT))
+        dayRow.addView(plus, LinearLayout.LayoutParams(dp(48), dp(48)))
         val endInfo = TextView(this).apply { textSize = 12f }
         fun paint() {
-            chips.forEachIndexed { i, t ->
-                val on = i + 1 == n
-                t.background = GradientDrawable().apply {
-                    cornerRadius = dp(18).toFloat(); setColor(if (on) 0xFFEF9F27.toInt() else 0)
-                    setStroke(dp(1), if (on) 0xFFBA7517.toInt() else 0xFFC5C6D0.toInt())
-                }
-                t.setTextColor(if (on) 0xFF412402.toInt() else 0xFF1B1B1F.toInt())
-            }
-            val last = java.util.Calendar.getInstance().apply { add(java.util.Calendar.DAY_OF_MONTH, n - 1) }
-            endInfo.text = "ถึงสิ้นวัน " + java.text.SimpleDateFormat("EEE d MMM", java.util.Locale("th", "TH")).format(last.time) +
-                " แล้วกลับเป็นช่วงปกติเอง"
+            num.text = "$n วัน"
+            minus.alpha = if (n > 1) 1f else 0.3f; plus.alpha = if (n < 4) 1f else 0.3f
+            val nowC = java.util.Calendar.getInstance()
+            val early = nowC.get(java.util.Calendar.HOUR_OF_DAY) * 60 + nowC.get(java.util.Calendar.MINUTE) < 510
+            val endDay = nowC.apply { add(java.util.Calendar.DAY_OF_MONTH, n - (if (early) 1 else 0)) }
+            endInfo.text = "ปิดเองตอน 08:30 " + java.text.SimpleDateFormat("EEE d MMM", java.util.Locale("th", "TH")).format(endDay.time) +
+                " แล้วกลับเป็นช่วงปกติ"
         }
-        chips.forEachIndexed { i, t -> t.setOnClickListener { n = i + 1; paint() } }
+        minus.setOnClickListener { if (n > 1) { n--; paint() } }
+        plus.setOnClickListener { if (n < 4) { n++; paint() } }
         v.addView(dayRow)
         v.addView(TextView(this).apply { text = "ช่วงเวลาจอเทาในวันหยุด"; textSize = 13f })
         val tRow = LinearLayout(this)

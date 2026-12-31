@@ -88,11 +88,12 @@ object GrayMode {
         if (System.currentTimeMillis() >= u) { sp(c).edit().remove("gray_hol_until").apply(); return false }
         return true
     }
-    /** เริ่มวันหยุด n วัน (นับวันนี้เป็นวันแรก) สิ้นสุดเที่ยงคืนหลังวันสุดท้าย */
+    /** เริ่มวันหยุด n วัน (นับวันนี้เป็นวันแรก) ปิดเองตอน 08:30 หลังวันสุดท้าย */
     fun startHoliday(c: Context, n: Int, s: Int, e: Int) {
         val end = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-            add(Calendar.DAY_OF_MONTH, n.coerceIn(1, 4))
+            set(Calendar.HOUR_OF_DAY, 8); set(Calendar.MINUTE, 30); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            // ก่อน 08:30 นับเป็นวันเดียวกับเมื่อวาน (วันใหม่เริ่ม 08:30)
+            add(Calendar.DAY_OF_MONTH, n.coerceIn(1, 4) - (if (Calendar.getInstance().get(Calendar.HOUR_OF_DAY) * 60 + Calendar.getInstance().get(Calendar.MINUTE) < 510) 1 else 0))
         }
         sp(c).edit().putLong("gray_hol_until", end.timeInMillis).putInt("gray_hol_s", s).putInt("gray_hol_e", e)
             .putInt("gray_hol_n", n).apply()
