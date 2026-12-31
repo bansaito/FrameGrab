@@ -48,7 +48,7 @@ class ViewTest {
     @Test fun live_hold_scrub() {
         val n = start(); println("view open ${st()} busy=${VideoRun.busy} n=$n"); assertTrue(n in 195..205)
         assertTrue("ต้องเปิดก่อนแตกเสร็จ", VideoRun.busy); assertEquals(0, idx())
-        val s0 = size(); wait("ภาพเพิ่มเอง", 20) { size() > s0 + 3 }; assertEquals("ยังอยู่ภาพแรก", 0, idx()); shot("v_live")
+        val s0 = size(); wait("ภาพเพิ่มเอง", 20) { size() > s0 + 3 }; assertEquals("ยังอยู่ภาพแรก", 0, idx()); box("เลื่อนดูภาพ"); shot("v_live")
         wait("เสร็จ", 120) { !VideoRun.busy }; wait("ครบ", 5) { size() == files().size }; println("view done ${st()}"); ordered(files().size); assertTrue(files().size >= n - 2)
         // แตะ = ทีละภาพ
         tap("›"); assertEquals(1, idx()); tap("›"); assertEquals(2, idx()); tap("‹"); assertEquals(1, idx())

@@ -332,7 +332,8 @@ class ViewerActivity : Activity() {
                 val grew = l.size >= was.size && l[was.size - 1].file.name == was.last().file.name
                 if (!scrubOn) { if (grew) for (k in was.size until l.size) addThumb(k, l[k]) else buildStrip() }
                 if (at < 0) show(idx.coerceIn(0, l.size - 1))                       // ภาพที่ดูอยู่ถูกตัดออก
-                else { idx = at; updateSavedUi(); bars.set(l.size, idx); syncArrows(); syncScrub() }
+                else { idx = at; updateSavedUi(); bars.set(l.size, idx); syncArrows() }
+                layoutBars()   // เปิดมาตอนมีภาพเดียว แล้วภาพเพิ่ม = แถบเลื่อนต้องโผล่
             }
         }
     }
