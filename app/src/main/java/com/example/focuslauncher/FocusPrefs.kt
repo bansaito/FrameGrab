@@ -11,8 +11,23 @@ object FocusPrefs {
     private const val KEY_APPS = "distracting_apps"
     private const val GRACE_PREFIX = "grace_"
 
-    private fun sp(c: Context): SharedPreferences =
-        c.applicationContext.getSharedPreferences("focus", Context.MODE_PRIVATE)
+    private fun sp(c: Context): SharedPreferences {
+        val p = c.applicationContext.getSharedPreferences("focus", Context.MODE_PRIVATE)
+        if (!p.getBoolean("seeded", false)) seedDefaults(p)
+        return p
+    }
+
+    // ติดตั้งครั้งแรก: เลือก Facebook, TikTok, X ไว้ให้ และ TikTok รอ 10 วิ + 7 ครั้ง/วัน
+    private val TIKTOK = listOf("com.ss.android.ugc.trill", "com.zhiliaoapp.musically")
+    private fun seedDefaults(p: SharedPreferences) {
+        val e = p.edit().putBoolean("seeded", true)
+        if (!p.contains(KEY_APPS)) {
+            e.putStringSet(KEY_APPS, setOf("com.facebook.katana", "com.twitter.android") + TIKTOK)
+            for (t in TIKTOK) e.putBoolean("wait_on_$t", true).putInt("wait_sec_$t", 10)
+                .putBoolean("limit_on_$t", true).putInt("limit_day_$t", 7)
+        }
+        e.commit()
+    }
 
     // ---------- แรงต้านก่อนเปิดแอป (ตั้งแยกรายแอป ค่าเริ่มต้นปิดทุกแอป) ----------
     fun waitOn(c: Context, pkg: String) = sp(c).getBoolean("wait_on_$pkg", false)
