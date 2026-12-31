@@ -204,24 +204,27 @@ class ViewerActivity : Activity() {
 
         // ---------- แถบเลื่อน (แทนภาพย่อ): ลากไปภาพไหนก็ได้เร็ว ๆ ----------
         scrubNum = TextView(this).apply { setTextColor(Color.WHITE); textSize = 13f; gravity = Gravity.END; fontFeatureSettings = "tnum"; minWidth = dp(70f) }
-        scrubBar = android.widget.SeekBar(this).apply {
+        scrubBar = ScrubBar(this).apply {
             contentDescription = "เลื่อนดูภาพ"
-            val c = android.content.res.ColorStateList.valueOf(0xFF8AB4F8.toInt()); progressTintList = c; thumbTintList = c
-            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xCCFFFFFF.toInt())
-            setPadding(dp(14f), dp(10f), dp(14f), dp(10f))
-            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(s: android.widget.SeekBar, p: Int, user: Boolean) { if (user) { scrubNum.text = "${p + 1} / ${frames.size}"; show(p, fast = grab) } }
-                override fun onStartTrackingTouch(s: android.widget.SeekBar) { grab = true; setPlaying(false) }
-                override fun onStopTrackingTouch(s: android.widget.SeekBar) { grab = false; syncScrub(); show(idx) }
-            })
+            still = { Prefs.vScrubStill(this@ViewerActivity) }
+            onGrab = { on -> grab = on; if (on) setPlaying(false) else { scrubTip.visibility = View.GONE; syncScrub(); show(idx); wake() } }
+            onFinger = { x -> tipAt(x) }
+            onPick = { p -> val k = p.coerceIn(0, maxOf(0, frames.size - 1)); if (k != idx) show(k, fast = true); scrubNum.text = "${k + 1} / ${frames.size}" }
         }
         scrub = LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(6f), dp(4f), dp(16f), dp(4f)); setOnClickListener { }
-            background = GradientDrawable().apply { setColor(0x99000000.toInt()); cornerRadius = dp(26f).toFloat() }
-            addView(scrubBar, LinearLayout.LayoutParams(0, dp(44f), 1f)); addView(scrubNum)
+            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8f), dp(4f), dp(16f), dp(4f)); setOnClickListener { }
+            background = GradientDrawable().apply { setColor(0x99000000.toInt()); cornerRadius = dp(29f).toFloat() }
+            addView(scrubBar, LinearLayout.LayoutParams(0, dp(50f), 1f)); addView(scrubNum)
             visibility = View.GONE
         }
-        root.addView(scrub, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { setMargins(dp(24f), 0, dp(24f), dp(26f)) })
+        root.addView(scrub, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { setMargins(dp(12f), 0, dp(12f), dp(26f)) })
+        // เลขภาพลอยเหนือนิ้วตอนจับบาร์
+        scrubTip = TextView(this).apply {
+            setTextColor(0xFF111111.toInt()); textSize = 19f; paint.isFakeBoldText = true; fontFeatureSettings = "tnum"; gravity = Gravity.CENTER
+            setPadding(dp(14f), dp(4f), dp(14f), dp(4f)); background = GradientDrawable().apply { setColor(0xFFFBBF24.toInt()); cornerRadius = dp(18f).toFloat() }
+            visibility = View.GONE
+        }
+        root.addView(scrubTip, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply { bottomMargin = dp(98f) })
 
         empty = TextView(this).apply {
             text = "ยังไม่มีภาพ\nเปิดปุ่มลอยแล้วแตะ 📸 หรือ ⏺ เพื่อจับภาพ"
@@ -346,7 +349,13 @@ class ViewerActivity : Activity() {
 
     // ---------- แถบเลื่อน ----------
     private lateinit var scrub: LinearLayout
-    private lateinit var scrubBar: android.widget.SeekBar
+    private lateinit var scrubBar: ScrubBar
+    private lateinit var scrubTip: TextView
+    private fun tipAt(x: Float) {
+        scrubTip.text = "${scrubBar.progress + 1}"; scrubTip.visibility = View.VISIBLE
+        scrubTip.measure(0, 0); val w = scrubTip.measuredWidth; val b = scrub.left + scrubBar.left
+        scrubTip.translationX = (b + x - w / 2f).coerceIn(scrub.left.toFloat(), maxOf(scrub.left.toFloat(), (scrub.right - w).toFloat()))
+    }
     private lateinit var scrubNum: TextView
     private var grab = false
     private val scrubOn get() = Prefs.vScrub(this)   // ทั้งภาพที่จับและภาพที่แตกจากวิดีโอ

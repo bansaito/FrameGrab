@@ -35,7 +35,7 @@ class ViewTest {
     @Before fun ready() {
         sh("input keyevent KEYCODE_WAKEUP"); sh("wm dismiss-keyguard"); sh("input keyevent KEYCODE_HOME")
         c.getSharedPreferences("framegrab", Context.MODE_PRIVATE)
-        Prefs.setVHoldDrag(c, true); Prefs.setVFade(c, false); Prefs.setVLive(c, true); Prefs.setVScrub(c, true); Prefs.setVHoldNum(c, true); Prefs.setVHoldSpeed(c, 7); Prefs.setVHoldStep(c, 1); Prefs.setExtractEvery(c, 0.1); Prefs.setNameFromScreen(c, false)
+        Prefs.setVHoldDrag(c, true); Prefs.setVFade(c, false); Prefs.setVLive(c, true); Prefs.setVScrub(c, true); Prefs.setVScrubStill(c, true); Prefs.setVHoldNum(c, true); Prefs.setVHoldSpeed(c, 7); Prefs.setVHoldStep(c, 1); Prefs.setExtractEvery(c, 0.1); Prefs.setNameFromScreen(c, false)
     }
     private fun start(): Int {
         val f = File(c.cacheDir, "v.mp4"); ins.context.assets.open("v.mp4").use { i -> f.outputStream().use { i.copyTo(it) } }
@@ -61,7 +61,7 @@ class ViewTest {
         sh("input motionevent MOVE $x ${(y + 50 * d).toInt()}"); Thread.sleep(200); val u = idx(); Thread.sleep(1500); val v = idx(); println("view back $u → $v"); assertTrue("ถอย ${v - u}", v < u - 3); sh("input motionevent UP $x ${(y + 50 * d).toInt()}"); Thread.sleep(500)
         assertNotNull("ปุ่มกลับเป็นลูกศร", find("›"))
         // แถบเลื่อน
-        val s = box("เลื่อนดูภาพ"); sh("input swipe ${s.left + 40} ${s.centerY()} ${s.right - 4} ${s.centerY()} 500"); Thread.sleep(600); println("view scrub ${st()}"); assertTrue(idx() > size() * 0.85)
+        val s = box("เลื่อนดูภาพ"); sh("input swipe ${s.left + 4} ${s.centerY()} ${s.right - 4} ${s.centerY()} 700"); Thread.sleep(600); println("view scrub ${st()}"); assertTrue(idx() > size() * 0.85)
         // กดค้างที่ภาพ = บันทึก
         sh("input swipe 160 300 160 300 700"); wait("ติ๊กบันทึก", 8) { FrameStore.savedNames(c, true).size == 1 }; Thread.sleep(1)
         // แถบภาพย่อแบบเดิม
@@ -74,7 +74,14 @@ class ViewTest {
         for (k in 0 until 40) { bmp.eraseColor(android.graphics.Color.HSVToColor(floatArrayOf(k * 9f, 0.6f, 0.8f))); FrameStore.save(c, bmp, 's', k * 100L) }
         fun open() { c.startActivity(Intent(c, ViewerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)); wait("เปิด", 8) { viewer() != null && st()!!.endsWith("/40") }; Thread.sleep(900) }
         open(); val s = box("เลื่อนดูภาพ"); shot("v_saved")
-        sh("input swipe ${s.left + 40} ${s.centerY()} ${s.right - 4} ${s.centerY()} 500"); Thread.sleep(600); println("view cap scrub ${st()}"); assertTrue(idx() > 34)
+        val y = s.centerY(); val mid = s.left + s.width() * 7 / 10; val dp = c.resources.displayMetrics.density
+        fun ev(a: String, x: Int) { sh("input motionevent $a $x $y"); Thread.sleep(120) }
+        tap("›"); tap("›"); assertEquals(2, idx())
+        ev("DOWN", mid); Thread.sleep(900); assertEquals("แตะค้างต้องนิ่ง", 2, idx()); ev("MOVE", (mid + 4 * dp).toInt()); assertEquals("นิ้วสั่น", 2, idx())
+        ev("MOVE", (mid + 40 * dp).toInt()); Thread.sleep(300); val r1 = idx(); shot("v_saved"); Thread.sleep(700); assertEquals("หยุดนิ้ว ภาพหยุด", r1, idx()); println("view cap drag 2 → $r1"); assertTrue(r1 in 6..14)
+        ev("MOVE", s.left + 2); assertEquals(0, idx()); ev("MOVE", (s.left + 40 * dp).toInt()); Thread.sleep(200); assertTrue("ลากกลับ ${idx()}", idx() > 3); ev("UP", (s.left + 40 * dp).toInt()); val r2 = idx(); Thread.sleep(500); assertEquals(r2, idx())
+        assertTrue("ไม่บันทึกเอง", FrameStore.savedNames(c).isEmpty())
+        ins.runOnMainSync { Prefs.setVScrubStill(c, false) }; ev("DOWN", s.right - 6); Thread.sleep(200); assertEquals("แบบเดิม แตะ = ไปภาพนั้น", 39, idx()); ev("UP", s.right - 6)
         tap("‹"); val i = idx(); tap("‹"); assertEquals(i - 1, idx())
         ins.runOnMainSync { Prefs.setVScrub(c, false) }; sh("input keyevent KEYCODE_HOME"); Thread.sleep(800)
         open(); assertNull(find("เลื่อนดูภาพ")); shot("v_strip"); FrameStore.clear(c)

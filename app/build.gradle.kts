@@ -11,8 +11,8 @@ android {
         applicationId = "com.v2f.framegrab"
         minSdk = 29
         targetSdk = 34
-        versionCode = 128
-        versionName = "9.24.1"
+        versionCode = 129
+        versionName = "9.25.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // ใส่เฉพาะไลบรารีของ ARM 64 บิต (S23 Ultra / Xiaomi 14T และมือถือรุ่นใหม่เกือบทั้งหมด) แอปจะเล็กลงมาก
         ndk { abiFilters += (findProperty("abi") as String? ?: "arm64-v8a") }   // -Pabi=x86_64 เฉพาะตอนทดสอบบน emulator

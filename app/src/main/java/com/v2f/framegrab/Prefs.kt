@@ -185,6 +185,8 @@ object Prefs {
     fun vLive(c: Context) = b(c, "v_live"); fun setVLive(c: Context, v: Boolean) = sb(c, "v_live", v)
     /** แถบเลื่อนแทนแถบภาพย่อ */
     fun vScrub(c: Context) = b(c, "v_scrub"); fun setVScrub(c: Context, v: Boolean) = sb(c, "v_scrub", v)
+    /** แตะบาร์ = ภาพนิ่ง ลากแล้วค่อยเลื่อน */
+    fun vScrubStill(c: Context) = b(c, "v_scrub_still"); fun setVScrubStill(c: Context, v: Boolean) = sb(c, "v_scrub_still", v)
     /** แถบบน/แถบเลื่อนจางเองเมื่อไม่แตะ */
     fun vFade(c: Context) = b(c, "v_fade"); fun setVFade(c: Context, v: Boolean) = sb(c, "v_fade", v)
     /** ค่าเริ่มต้นใหม่: แตกทุก 0.1 วิ (เปลี่ยนให้ครั้งเดียว หลังจากนั้นเลือกเองได้) */
