@@ -128,6 +128,13 @@ class SettingsActivity : Activity() {
             setPadding(0, dp(4), 0, dp(8))
         })
 
+        root.addView(Switch(this).apply {
+            text = "ป้าย \"หมดเวลา\" 1 วิ ตอนครบ 5 นาที"; textSize = 15f
+            isChecked = FocusPrefs.timeUpToast(this@SettingsActivity)
+            setOnCheckedChangeListener { _, on -> FocusPrefs.setTimeUpToast(this@SettingsActivity, on) }
+            setPadding(0, dp(4), 0, dp(8))
+        })
+
         root.addView(Button(this).apply {
             text = "เพิ่มปุ่มโฟกัสในแผงควบคุม"
             setOnClickListener { requestTile() }

@@ -78,7 +78,10 @@ class FocusAccessibilityService : AccessibilityService() {
         // พัก 3 วินาที กันเด้งช่วงเปลี่ยนหน้าจอ (ปิดได้ในหน้าตั้งค่า)
         quietUntil = if (FocusPrefs.quietAfterHome(this)) System.currentTimeMillis() + 3_000 else 0L
         performGlobalAction(GLOBAL_ACTION_HOME)
-        Toast.makeText(this, "ครบ 5 นาทีแล้ว กลับไปโฟกัสกัน", Toast.LENGTH_LONG).show()
+        if (FocusPrefs.timeUpToast(this)) {
+            val t = Toast.makeText(this, "หมดเวลา", Toast.LENGTH_SHORT)
+            t.show(); handler.postDelayed({ t.cancel() }, 1_000)
+        }
         return true
     }
 

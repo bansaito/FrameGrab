@@ -83,6 +83,9 @@ object FocusPrefs {
 
     fun quietAfterHome(c: Context) = sp(c).getBoolean("quiet_after_home", true)
     fun setQuietAfterHome(c: Context, v: Boolean) { sp(c).edit().putBoolean("quiet_after_home", v).apply() }
+    /** ป้าย "หมดเวลา" สั้นๆ 1 วิ ตอนครบ 5 นาที (ค่าเริ่มต้น: ปิด = ไม่มีป้าย) */
+    fun timeUpToast(c: Context) = sp(c).getBoolean("timeup_toast", false)
+    fun setTimeUpToast(c: Context, v: Boolean) { sp(c).edit().putBoolean("timeup_toast", v).apply() }
 
     fun isFocusOn(c: Context) = sp(c).getBoolean(KEY_ON, false)
 
