@@ -117,7 +117,9 @@ object FocusPrefs {
 
     fun grantGrace(c: Context, pkg: String) {
         val until = System.currentTimeMillis() + GRACE_MS
+        GrayMode.onSessionStart(c, pkg, until) // ต้องมาก่อนบันทึกรอบใหม่: เช็กว่าเข้าซ้ำเร็วไหม
         sp(c).edit().putLong(GRACE_PREFIX + pkg, until).commit()
+        GrayMode.refresh(c)
         FocusWidget.updateAll(c)
         FocusWidget.scheduleRefresh(c, until + 1000)
     }

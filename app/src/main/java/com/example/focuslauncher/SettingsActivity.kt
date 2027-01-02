@@ -437,7 +437,7 @@ class SettingsActivity : Activity() {
             setPadding(0, dp(8), 0, dp(8))
         })
         box.addView(Switch(this).apply {
-            text = "จอเทาตอนใช้แอปนี้ (ตามช่วงเวลาที่ตั้ง)"; textSize = 15f
+            text = "จอเทาตอนใช้แอปนี้"; textSize = 15f
             isChecked = GrayMode.appOn(this@SettingsActivity, pkg)
             setOnCheckedChangeListener { _, on -> GrayMode.setAppOn(this@SettingsActivity, pkg, on) }
             setPadding(0, dp(8), 0, dp(8))
@@ -453,8 +453,8 @@ class SettingsActivity : Activity() {
         android.app.AlertDialog.Builder(this)
             .setTitle("เงื่อนไขของ ${app.label}")
             .setView(android.widget.ScrollView(this).apply { addView(box) })
-            .setPositiveButton("เสร็จ") { _, _ -> renderLists() }
-            .setOnDismissListener { renderLists() }
+            .setPositiveButton("เสร็จ", null)
+            .setOnDismissListener { renderLists(); renderGrayCard() }
             .show()
     }
 
@@ -485,7 +485,7 @@ class SettingsActivity : Activity() {
             setPadding(0, dp(4), 0, dp(4))
         })
         root.addView(TextView(this).apply {
-            text = "เปิดแอปที่เลือกในช่วงเวลาที่ตั้ง ทั้งจอจะเป็นขาวดำ ออกจากแอปแล้วกลับเป็นสีปกติ " +
+            text = "ในช่วงเวลาที่ตั้ง แอปที่เลือกเป็นขาวดำตลอด นอกช่วงเทาแค่ตอนท้ายของรอบ 5 นาที " +
                 "เลือกแอปได้ที่ปุ่มปรับค่า ข้างแต่ละแอป → \"จอเทาตอนใช้แอปนี้\""
             textSize = 12f; setPadding(0, 0, 0, dp(6))
         })
@@ -511,6 +511,43 @@ class SettingsActivity : Activity() {
         grayBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(grayBox)
         renderGraySlots()
+        buildGrayTail()
+    }
+
+    /** นอกช่วงเวลา: เทาช่วงท้ายของรอบ 5 นาที + เข้าซ้ำเร็วเทาทั้งรอบ */
+    private fun buildGrayTail() {
+        root.addView(TextView(this).apply {
+            text = "นอกช่วงเวลา (ใช้ตอนเปิดโฟกัส)"; textSize = 13f; setPadding(0, dp(12), 0, dp(2))
+        })
+        val chips = LinearLayout(this)
+        fun paint() {
+            chips.removeAllViews()
+            chips.visibility = if (GrayMode.tailOn(this)) View.VISIBLE else View.GONE
+            listOf(30 to "30 วิ", 60 to "1 นาที", 120 to "2 นาที").forEach { (sec, name) ->
+                val on = GrayMode.tailSeconds(this) == sec
+                chips.addView(TextView(this).apply {
+                    text = name; textSize = 13f; gravity = Gravity.CENTER
+                    setTextColor(if (on) 0xFF3C3489.toInt() else 0xFF757575.toInt())
+                    background = roundBg(if (on) 0xFFE3E0FB.toInt() else 0xFFF3F3F8.toInt(), 18)
+                    contentDescription = name + if (on) " เลือกอยู่" else ""
+                    setOnClickListener { GrayMode.setTailSeconds(this@SettingsActivity, sec); paint() }
+                }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { setMargins(dp(3), dp(2), dp(3), dp(4)) })
+            }
+        }
+        root.addView(Switch(this).apply {
+            text = "เทาช่วงท้ายก่อนครบ 5 นาที"; textSize = 15f
+            isChecked = GrayMode.tailOn(this@SettingsActivity)
+            setOnCheckedChangeListener { _, on -> GrayMode.setTailOn(this@SettingsActivity, on); paint() }
+            setPadding(0, dp(4), 0, dp(4))
+        })
+        root.addView(chips)
+        paint()
+        root.addView(Switch(this).apply {
+            text = "เข้าซ้ำใน 10 นาที = เทาทั้งรอบ"; textSize = 15f
+            isChecked = GrayMode.repeatOn(this@SettingsActivity)
+            setOnCheckedChangeListener { _, on -> GrayMode.setRepeatOn(this@SettingsActivity, on) }
+            setPadding(0, dp(4), 0, dp(4))
+        })
     }
 
     private val DAY_NAMES = listOf(2 to "จ", 3 to "อ", 4 to "พ", 5 to "พฤ", 6 to "ศ", 7 to "ส", 1 to "อา")

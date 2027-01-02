@@ -21,9 +21,10 @@ class FocusAccessibilityService : AccessibilityService() {
 
     private val ticker = object : Runnable {
         override fun run() {
-            currentPkg?.let { checkTimeUp(it) }
-            GrayMode.refresh(this@FocusAccessibilityService) // เข้า/ออกช่วงเวลาจอเทา
-            handler.postDelayed(this, 5_000)
+            val timeUp = currentPkg?.let { checkTimeUp(it) } ?: false
+            // เพิ่งหมดเวลา: รอให้ถึงหน้าโฮมก่อนค่อยคืนสี ภาพสุดท้ายในแอปจะได้เป็นขาวดำ
+            if (!timeUp) GrayMode.refresh(this@FocusAccessibilityService) // เข้า/ออกช่วงเวลาจอเทา
+            handler.postDelayed(this, GrayMode.nextCheckMs(this@FocusAccessibilityService, currentPkg))
         }
     }
 

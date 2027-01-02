@@ -159,7 +159,11 @@ object GrayMode {
     }
 
     fun addTempException(c: Context, pkg: String) {
-        val round = roundId(c) ?: return
+        val round = roundId(c)
+        if (round == null) { // เทาช่วงท้าย: คืนสีเฉพาะรอบ 5 นาทีนี้
+            sp(c).edit().putLong("gray_sess_skip_$pkg", FocusPrefs.graceUntil(c, pkg)).apply()
+            refresh(c); return
+        }
         val set = tempExceptions(c).toMutableSet().apply { add(pkg) }
         sp(c).edit().putStringSet("gray_ex", set).putString("gray_ex_round", round).apply()
         refresh(c)
@@ -197,8 +201,51 @@ object GrayMode {
         refresh(c)
     }
 
-    fun shouldGray(c: Context, pkg: String?): Boolean =
-        pkg != null && roundActive(c) && hasPermission(c) && appOn(c, pkg) && pkg !in tempExceptions(c)
+    /** ในช่วงเวลาที่ตั้ง = เทาเต็ม · นอกช่วง = เทาเฉพาะช่วงท้ายของรอบ 5 นาที */
+    fun shouldGray(c: Context, pkg: String?): Boolean {
+        if (pkg == null || !isOn(c) || !hasPermission(c) || !appOn(c, pkg)) return false
+        if (roundId(c) != null) return !isOffThisRound(c) && pkg !in tempExceptions(c)
+        return endingGray(c, pkg)
+    }
+
+    // ---------- เทาช่วงท้าย (นอกช่วงเวลา) ----------
+    const val REPEAT_MS = 10 * 60_000L
+    private const val LATE_MS = 8_000L   // หมดเวลาแล้วแต่ยังไม่ทันพากลับโฮม ให้เทาค้างไว้ ไม่ให้สีแวบกลับมา
+
+    fun tailOn(c: Context) = sp(c).getBoolean("gray_tail_on", true)
+    fun setTailOn(c: Context, v: Boolean) { sp(c).edit().putBoolean("gray_tail_on", v).apply(); refresh(c) }
+    fun tailSeconds(c: Context) = sp(c).getInt("gray_tail_sec", 60)
+    fun setTailSeconds(c: Context, v: Int) { sp(c).edit().putInt("gray_tail_sec", v).apply(); refresh(c) }
+    fun repeatOn(c: Context) = sp(c).getBoolean("gray_repeat_on", true)
+    fun setRepeatOn(c: Context, v: Boolean) { sp(c).edit().putBoolean("gray_repeat_on", v).apply(); refresh(c) }
+
+    /** เริ่มรอบ 5 นาที: ถ้ารอบก่อนเพิ่งหมดไม่เกิน 10 นาที ถือว่าเข้าซ้ำเร็ว */
+    fun onSessionStart(c: Context, pkg: String, until: Long) {
+        val p = sp(c)
+        val lastEnd = p.getLong("gray_sess_end_$pkg", 0L)
+        val repeat = lastEnd > 0 && System.currentTimeMillis() - lastEnd in 0..REPEAT_MS
+        p.edit().putLong("gray_sess_end_$pkg", until).putBoolean("gray_sess_repeat_$pkg", repeat).commit()
+    }
+
+    private fun inSession(c: Context, pkg: String) =
+        FocusPrefs.isFocusOn(c) && pkg in FocusPrefs.distracting(c) && FocusPrefs.graceUntil(c, pkg) > 0
+
+    private fun endingGray(c: Context, pkg: String): Boolean {
+        if (!inSession(c, pkg)) return false
+        val until = FocusPrefs.graceUntil(c, pkg)
+        val left = until - System.currentTimeMillis()
+        if (left < -LATE_MS || sp(c).getLong("gray_sess_skip_$pkg", 0L) == until) return false
+        if (repeatOn(c) && sp(c).getBoolean("gray_sess_repeat_$pkg", false)) return true
+        return tailOn(c) && left <= tailSeconds(c) * 1000L
+    }
+
+    /** อีกกี่มิลลิวินาทีต้องเช็กใหม่ (ให้เริ่มเทาและหมดเวลาตรงเวลา ไม่เกิน 5 วินาที) */
+    fun nextCheckMs(c: Context, pkg: String?): Long {
+        if (pkg == null || FocusPrefs.graceUntil(c, pkg) <= 0) return 5_000L
+        val left = FocusPrefs.graceUntil(c, pkg) - System.currentTimeMillis()
+        return listOf(left, left - tailSeconds(c) * 1000L).filter { it > 0 }.map { it + 50 }
+            .plus(5_000L).min()
+    }
 
     /** ปรับสีจอให้ตรงสถานะ แล้วอัปเดตการแจ้งเตือน */
     fun refresh(c: Context) {
