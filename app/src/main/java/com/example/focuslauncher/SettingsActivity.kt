@@ -232,7 +232,7 @@ class SettingsActivity : Activity() {
 
     /** วาดรายการใหม่ทั้งหมดตามสถานะล่าสุด (เลือก/ค้นหา/เวลาใช้งาน) */
     private fun renderLists() {
-        val selected = FocusPrefs.distracting(this)
+        val selected = FocusPrefs.chosen(this)
         val matches = { a: AppEntry -> query.isEmpty() || a.label.lowercase().contains(query) || a.pkg.lowercase().contains(query) }
         val order = compareByDescending<AppEntry> { usage[it.pkg] ?: 0L }.thenBy { it.label.lowercase() }
 
@@ -249,6 +249,9 @@ class SettingsActivity : Activity() {
                 textSize = 13f; setPadding(0, dp(6), 0, dp(6))
             })
         } else {
+            selectedCard.addView(TextView(this).apply {
+                text = "แตะ = ตั้งค่า · กดค้าง = พักไว้หรือเอาออก"; textSize = 12f
+            })
             chosen.forEach { selectedCard.addView(appRow(it, true)) }
         }
 
@@ -283,7 +286,14 @@ class SettingsActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(8), 0, dp(8))
         }
-        row.addView(ImageView(this).apply { setImageDrawable(app.icon) }, LinearLayout.LayoutParams(dp(40), dp(40)))
+        val paused = isSelected && FocusPrefs.isPaused(this, app.pkg)
+        row.addView(ImageView(this).apply {
+            setImageDrawable(app.icon)
+            if (paused) {
+                colorFilter = android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix().apply { setSaturation(0f) })
+                imageAlpha = 110
+            }
+        }, LinearLayout.LayoutParams(dp(40), dp(40)))
         row.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), 0, 0, 0)
@@ -291,7 +301,7 @@ class SettingsActivity : Activity() {
             usage[app.pkg]?.takeIf { it >= 60_000 }?.let { ms ->
                 addView(TextView(this@SettingsActivity).apply { text = "วันนี้ " + formatDuration(ms); textSize = 12f })
             }
-            if (isSelected) FocusPrefs.frictionSummary(this@SettingsActivity, app.pkg).takeIf { it.isNotEmpty() }?.let { t ->
+            if (isSelected) (if (paused) pauseText(app.pkg) else FocusPrefs.frictionSummary(this@SettingsActivity, app.pkg)).takeIf { it.isNotEmpty() }?.let { t ->
                 addView(TextView(this@SettingsActivity).apply { text = t; textSize = 12f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setTextColor(0xFF3F51B5.toInt()) })
             }
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
@@ -305,9 +315,6 @@ class SettingsActivity : Activity() {
                 }
             }
             val lp = { LinearLayout.LayoutParams(dp(46), dp(46)).apply { marginStart = dp(6) } }
-            row.addView(iconBtn(R.drawable.ic_tune, "เงื่อนไขของ ${app.label}").apply {
-                setOnClickListener { showAppFriction(app) }
-            }, lp())
             row.addView(iconBtn(R.drawable.ic_widget_drag, "วางวิดเจ็ต ${app.label}").apply {
                 setOnClickListener {
                     if (!FocusWidget.requestPin(this@SettingsActivity, app.pkg)) {
@@ -316,6 +323,13 @@ class SettingsActivity : Activity() {
                     }
                 }
             }, lp())
+            // แตะแถว = ตั้งค่า, กดค้าง = เมนูพัก/เอาออก (ไม่มีจุดไหนที่แตะแล้วแอปหายทันที)
+            row.background = obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackground)).let { a ->
+                val d = a.getDrawable(0); a.recycle(); d
+            }
+            row.setOnClickListener { showAppFriction(app) }
+            row.setOnLongClickListener { showAppMenu(row, app); true }
+            return row
         }
         val cb = CheckBox(this).apply {
             isChecked = isSelected
@@ -326,6 +340,55 @@ class SettingsActivity : Activity() {
         }
         row.addView(cb)
         row.setOnClickListener { cb.toggle() }
+        return row
+    }
+
+    private fun pauseText(pkg: String) =
+        if (FocusPrefs.pauseUntil(this, pkg) == Long.MAX_VALUE) "พักไว้ จนกว่าจะเปิดเอง" else "พักไว้ถึง 08:30"
+
+    /** เมนูกดค้างที่แถวแอป */
+    private fun showAppMenu(anchor: View, app: AppEntry, done: () -> Unit = {}) {
+        fun pause(until: Long) { FocusPrefs.setPause(this, app.pkg, until); done(); renderLists(); renderGrayCard() }
+        android.widget.PopupMenu(this, anchor, Gravity.END).apply {
+            if (FocusPrefs.isPaused(this@SettingsActivity, app.pkg)) {
+                menu.add("เลิกพัก กลับมาใช้งาน").setOnMenuItemClickListener { pause(0L); true }
+            } else {
+                menu.add("พักไว้ถึง 08:30").setOnMenuItemClickListener { pause(FocusPrefs.nextDayStart()); true }
+                menu.add("พักจนกว่าจะเปิดเอง").setOnMenuItemClickListener { pause(Long.MAX_VALUE); true }
+            }
+            menu.add("เอาออกจากรายการ").setOnMenuItemClickListener {
+                FocusPrefs.setDistracting(this@SettingsActivity, app.pkg, false)
+                Toast.makeText(this@SettingsActivity, "เอา ${app.label} ออกแล้ว ค่าที่ตั้งไว้ยังอยู่", Toast.LENGTH_SHORT).show()
+                done(); renderLists(); renderGrayCard(); true
+            }
+            show()
+        }
+    }
+
+    /** เลือกว่าจำกัดครั้งทั้งวันหรือเฉพาะช่วง */
+    private fun limitRangeRow(pkg: String): LinearLayout {
+        val row = LinearLayout(this).apply { setPadding(0, 0, 0, dp(6)) }
+        fun paint() {
+            row.removeAllViews()
+            val win = FocusPrefs.limitWinOn(this, pkg)
+            fun chip(t: String, on: Boolean, click: () -> Unit) = row.addView(TextView(this).apply {
+                text = t; textSize = 13f; gravity = Gravity.CENTER
+                setTextColor(if (on) 0xFF3C3489.toInt() else 0xFF757575.toInt())
+                background = roundBg(if (on) 0xFFE3E0FB.toInt() else 0xFFF3F3F8.toInt(), 18)
+                contentDescription = t + if (on) " เลือกอยู่" else ""
+                setOnClickListener { click() }
+            }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { setMargins(dp(3), dp(2), dp(3), dp(2)) })
+            chip("ทั้งวัน", !win) { FocusPrefs.setLimitWinOn(this, pkg, false); paint() }
+            chip(if (win) FocusPrefs.limitRangeText(this, pkg) else "ตั้งช่วงเวลา", win) {
+                pickTime(FocusPrefs.limitStart(this, pkg), "เริ่มจำกัดตอน") { from ->
+                    pickTime(FocusPrefs.limitEnd(this, pkg), "ถึงเวลา") { to ->
+                        FocusPrefs.setLimitRange(this, pkg, from, to)
+                        FocusPrefs.setLimitWinOn(this, pkg, from != to); paint()
+                    }
+                }
+            }
+        }
+        paint()
         return row
     }
 
@@ -427,9 +490,10 @@ class SettingsActivity : Activity() {
         box.addView(frictionRow("รอก่อนกดใช้แอป", "วินาที", listOf(5, 10, 15, 20, 30),
             FocusPrefs.waitOn(this, pkg), FocusPrefs.waitSeconds(this, pkg),
             { FocusPrefs.setWaitOn(this, pkg, it) }, { FocusPrefs.setWaitSeconds(this, pkg, it) }))
-        box.addView(frictionRow("จำกัดครั้งต่อวัน", "ครั้ง", listOf(3, 5, 7, 10, 15, 20),
+        box.addView(frictionRow("จำกัดจำนวนครั้ง", "ครั้ง", listOf(3, 5, 7, 10, 15, 20),
             FocusPrefs.limitOn(this, pkg), FocusPrefs.limitPerDay(this, pkg),
             { FocusPrefs.setLimitOn(this, pkg, it) }, { FocusPrefs.setLimitPerDay(this, pkg, it) }))
+        box.addView(limitRangeRow(pkg))
         box.addView(Switch(this).apply {
             text = "เลือกเหตุผลก่อนเปิด"; textSize = 15f
             isChecked = FocusPrefs.reasonOn(this@SettingsActivity, pkg)
@@ -454,8 +518,13 @@ class SettingsActivity : Activity() {
             .setTitle("เงื่อนไขของ ${app.label}")
             .setView(android.widget.ScrollView(this).apply { addView(box) })
             .setPositiveButton("เสร็จ", null)
+            .setNeutralButton("พัก / เอาออก", null)
             .setOnDismissListener { renderLists(); renderGrayCard() }
-            .show()
+            .show().apply {
+                getButton(android.app.AlertDialog.BUTTON_NEUTRAL).let { b ->
+                    b.setOnClickListener { showAppMenu(b, app) { dismiss() } }
+                }
+            }
     }
 
     // ---------- จอเทาเฉพาะแอป ----------
@@ -486,7 +555,7 @@ class SettingsActivity : Activity() {
         })
         root.addView(TextView(this).apply {
             text = "ในช่วงเวลาที่ตั้ง แอปที่เลือกเป็นขาวดำ นอกช่วงเป็นสีปกติ " +
-                "เลือกแอปได้ที่ปุ่มปรับค่า ข้างแต่ละแอป → \"จอเทาตอนใช้แอปนี้\""
+                "เลือกแอปได้โดยแตะแอปในรายการ → \"จอเทาตอนใช้แอปนี้\""
             textSize = 12f; setPadding(0, 0, 0, dp(6))
         })
 
@@ -730,7 +799,8 @@ class SettingsActivity : Activity() {
                 text = "ยกเว้นรอบนี้ (ไม่บันทึก)"; textSize = 13f; setPadding(0, dp(8), 0, dp(2))
             })
             val ex = GrayMode.tempExceptions(this)
-            val grayApps = apps.filter { GrayMode.appOn(this, it.pkg) }
+            val active = FocusPrefs.distracting(this)
+            val grayApps = apps.filter { it.pkg in active && GrayMode.appOn(this, it.pkg) }
             if (grayApps.isEmpty()) {
                 grayCard.addView(TextView(this).apply {
                     text = "ยังไม่มีแอปที่ตั้งจอเทาไว้"; textSize = 12f

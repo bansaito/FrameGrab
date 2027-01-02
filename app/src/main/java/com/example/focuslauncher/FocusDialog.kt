@@ -33,9 +33,12 @@ object FocusDialog {
         val c = activity
         fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), c.resources.displayMetrics).toInt()
 
-        val limitOn = FocusPrefs.limitOn(c, pkg)
+        val limitOn = FocusPrefs.limitActive(c, pkg)
         val limit = FocusPrefs.limitPerDay(c, pkg)
-        val used = FocusPrefs.opensToday(c, pkg)
+        val used = FocusPrefs.limitUsed(c, pkg)
+        val winOn = FocusPrefs.limitWinOn(c, pkg)
+        val limitWhen = if (winOn) "ช่วง ${FocusPrefs.limitRangeText(c, pkg)}" else "วันนี้"
+        val freeAt = if (winOn) GrayMode.fmt(FocusPrefs.limitEnd(c, pkg)) else "08:30"
         val left = limit - used
         val outOfOpens = limitOn && left <= 0
         val needReason = FocusPrefs.reasonOn(c, pkg) && !outOfOpens
@@ -43,7 +46,7 @@ object FocusDialog {
         var reason: String? = null
 
         val message = when {
-            outOfOpens -> "วันนี้ใช้ $appLabel ครบ $limit ครั้งแล้ว\nใช้ได้อีกครั้งหลัง 08:30 น."
+            outOfOpens -> "${limitWhen}ใช้ $appLabel ครบ $limit ครั้งแล้ว\nใช้ได้อีกครั้งหลัง $freeAt น."
             timeUp -> "ครบ 5 นาทีแล้ว ได้เวลากลับไปโฟกัส\nหยุดแอป $appLabel ไว้ชั่วคราวในขณะนี้"
             else -> "หยุดแอป $appLabel และแอปอื่นๆ ที่ทำให้คุณเสียสมาธิไว้ชั่วคราวในขณะนี้"
         }
@@ -57,7 +60,7 @@ object FocusDialog {
 
         if (limitOn && !outOfOpens) {
             body.addView(TextView(c).apply {
-                text = "วันนี้ใช้ไปแล้ว $used/$limit ครั้ง · เหลืออีก $left ครั้ง"
+                text = "${limitWhen}ใช้ไปแล้ว $used/$limit ครั้ง · เหลืออีก $left ครั้ง"
                 textSize = 13f
                 setTextColor(if (left <= 2) 0xFFD85A30.toInt() else 0xFF5D5E67.toInt())
                 setPadding(0, dp(10), 0, 0)

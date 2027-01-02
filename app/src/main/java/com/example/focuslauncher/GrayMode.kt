@@ -204,6 +204,7 @@ object GrayMode {
     /** ในช่วงเวลาที่ตั้ง = เทาเต็ม · นอกช่วง = เทาเฉพาะช่วงท้ายของรอบ 5 นาที */
     fun shouldGray(c: Context, pkg: String?): Boolean {
         if (pkg == null || !isOn(c) || !hasPermission(c) || !appOn(c, pkg)) return false
+        if (pkg !in FocusPrefs.distracting(c)) return false // เอาออกแล้วหรือพักไว้
         if (roundId(c) != null) return !isOffThisRound(c) && pkg !in tempExceptions(c)
         return endingGray(c, pkg)
     }

@@ -52,7 +52,7 @@ class LauncherActivity : Activity() {
         grid.setOnItemClickListener { _, _, pos, _ -> onAppTapped(adapter.getItem(pos)) }
         grid.setOnItemLongClickListener { _, _, pos, _ ->
             val app = adapter.getItem(pos)
-            val nowSelected = app.pkg !in FocusPrefs.distracting(this)
+            val nowSelected = app.pkg !in FocusPrefs.chosen(this)
             FocusPrefs.setDistracting(this, app.pkg, nowSelected)
             Toast.makeText(
                 this,

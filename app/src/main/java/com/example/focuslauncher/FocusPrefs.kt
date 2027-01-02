@@ -40,6 +40,45 @@ object FocusPrefs {
     fun limitPerDay(c: Context, pkg: String) = sp(c).getInt("limit_day_$pkg", 7)
     fun setLimitPerDay(c: Context, pkg: String, v: Int) { sp(c).edit().putInt("limit_day_$pkg", v).apply() }
 
+    // ช่วงเวลาที่จำกัดครั้ง (ปิด = ทั้งวัน)
+    fun limitWinOn(c: Context, pkg: String) =
+        sp(c).getBoolean("limit_win_$pkg", false) && limitStart(c, pkg) != limitEnd(c, pkg)
+    fun limitStart(c: Context, pkg: String) = sp(c).getInt("limit_from_$pkg", 8 * 60 + 30)
+    fun limitEnd(c: Context, pkg: String) = sp(c).getInt("limit_to_$pkg", 16 * 60)
+    fun setLimitWinOn(c: Context, pkg: String, v: Boolean) { sp(c).edit().putBoolean("limit_win_$pkg", v).apply() }
+    fun setLimitRange(c: Context, pkg: String, from: Int, to: Int) {
+        sp(c).edit().putInt("limit_from_$pkg", from).putInt("limit_to_$pkg", to).apply()
+    }
+    fun limitRangeText(c: Context, pkg: String) =
+        GrayMode.fmt(limitStart(c, pkg)) + "–" + GrayMode.fmt(limitEnd(c, pkg))
+
+    /** เวลาเริ่มของช่วงจำกัดที่กำลังอยู่ตอนนี้ (null = อยู่นอกช่วง) รองรับช่วงข้ามเที่ยงคืน */
+    private fun limitWindowStart(c: Context, pkg: String): Long? {
+        val from = limitStart(c, pkg); val to = limitEnd(c, pkg)
+        val cal = java.util.Calendar.getInstance()
+        val m = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
+        if (from < to) { if (m < from || m >= to) return null }
+        else if (m < to) cal.add(java.util.Calendar.DAY_OF_MONTH, -1)
+        else if (m < from) return null
+        cal.set(java.util.Calendar.HOUR_OF_DAY, from / 60); cal.set(java.util.Calendar.MINUTE, from % 60)
+        cal.set(java.util.Calendar.SECOND, 0); cal.set(java.util.Calendar.MILLISECOND, 0)
+        return cal.timeInMillis
+    }
+
+    /** ตอนนี้ต้องนับ/จำกัดครั้งไหม */
+    fun limitActive(c: Context, pkg: String) =
+        limitOn(c, pkg) && (!limitWinOn(c, pkg) || limitWindowStart(c, pkg) != null)
+
+    private fun openTimes(c: Context, pkg: String): List<Long> =
+        (sp(c).getString("open_times_$pkg", "") ?: "").split(",").mapNotNull { it.toLongOrNull() }
+
+    /** ใช้ไปแล้วกี่ครั้งในช่วงที่จำกัด (หรือทั้งวันถ้าไม่ได้ตั้งช่วง) */
+    fun limitUsed(c: Context, pkg: String): Int {
+        if (!limitWinOn(c, pkg)) return opensToday(c, pkg)
+        val start = limitWindowStart(c, pkg) ?: return 0
+        return openTimes(c, pkg).count { it >= start }
+    }
+
     fun reasonOn(c: Context, pkg: String) = sp(c).getBoolean("reason_on_$pkg", false)
     fun setReasonOn(c: Context, pkg: String, v: Boolean) { sp(c).edit().putBoolean("reason_on_$pkg", v).apply() }
     val REASONS = listOf("ตอบข้อความ", "หาข้อมูล", "พักสมอง", "เบื่อ")
@@ -47,7 +86,7 @@ object FocusPrefs {
     /** สรุปเงื่อนไขของแอปนี้ เช่น "รอ 10 วิ · 7 ครั้ง/วัน · เหตุผล" (ว่าง = แบบปกติ) */
     fun frictionSummary(c: Context, pkg: String): String = listOfNotNull(
         if (waitOn(c, pkg)) "รอ ${waitSeconds(c, pkg)} วิ" else null,
-        if (limitOn(c, pkg)) "${limitPerDay(c, pkg)} ครั้ง/วัน" else null,
+        if (limitOn(c, pkg)) (if (limitWinOn(c, pkg)) "${limitPerDay(c, pkg)} ครั้ง " + limitRangeText(c, pkg) else "${limitPerDay(c, pkg)} ครั้ง/วัน") else null,
         if (reasonOn(c, pkg)) "เลือกเหตุผล" else null,
         if (GrayMode.appOn(c, pkg)) "จอเทา" else null,
     ).joinToString(" · ")
@@ -69,6 +108,8 @@ object FocusPrefs {
         val e = p.edit()
         p.all.keys.filter { (it.startsWith("opens_") || it.startsWith("reason_")) && !it.contains("_${day}_") }.forEach { e.remove(it) }
         e.putInt("opens_${day}_$pkg", p.getInt("opens_${day}_$pkg", 0) + 1)
+        val now = System.currentTimeMillis()
+        e.putString("open_times_$pkg", (openTimes(c, pkg).filter { now - it < 48 * 3_600_000L } + now).joinToString(","))
         if (reason != null) e.putInt("reason_${day}_${pkg}_$reason", p.getInt("reason_${day}_${pkg}_$reason", 0) + 1)
         e.commit()
     }
@@ -98,13 +139,45 @@ object FocusPrefs {
         FocusWidget.updateAll(c)
     }
 
-    fun distracting(c: Context): Set<String> =
+    /** แอปทั้งหมดในรายการ "เลือกแล้ว" รวมแอปที่พักไว้ */
+    fun chosen(c: Context): Set<String> =
         sp(c).getStringSet(KEY_APPS, emptySet())?.toSet() ?: emptySet()
 
+    /** แอปที่โฟกัสทำงานด้วยตอนนี้ (ไม่รวมแอปที่พักไว้) */
+    fun distracting(c: Context): Set<String> = chosen(c).filterNot { isPaused(c, it) }.toSet()
+
+    // ---------- พักแอปไว้ชั่วคราว (ยังอยู่ในรายการ ค่าที่ตั้งไว้ไม่หาย) ----------
+    private const val PAUSE_PREFIX = "pause_until_"
+    fun pauseUntil(c: Context, pkg: String) = sp(c).getLong(PAUSE_PREFIX + pkg, 0L)
+    fun isPaused(c: Context, pkg: String) = System.currentTimeMillis() < pauseUntil(c, pkg)
+
+    /** until = Long.MAX_VALUE คือพักจนกว่าจะเปิดเอง, 0 = เลิกพัก */
+    fun setPause(c: Context, pkg: String, until: Long) {
+        val e = sp(c).edit()
+        if (until > 0) e.putLong(PAUSE_PREFIX + pkg, until) else e.remove(PAUSE_PREFIX + pkg)
+        e.commit()
+        ShortcutHelper.refresh(c); FocusWidget.updateAll(c); GrayMode.refresh(c)
+    }
+
+    /** 08:30 ครั้งถัดไป */
+    fun nextDayStart(): Long = java.util.Calendar.getInstance().apply {
+        val past = get(java.util.Calendar.HOUR_OF_DAY) * 60 + get(java.util.Calendar.MINUTE) >= 510
+        if (past) add(java.util.Calendar.DAY_OF_MONTH, 1)
+        set(java.util.Calendar.HOUR_OF_DAY, 8); set(java.util.Calendar.MINUTE, 30)
+        set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+    }.timeInMillis
+
+    /** หมดเวลาพักแล้ว: ล้างค่าและให้ไอคอนกลับเป็นสีเทา */
+    fun clearExpiredPauses(c: Context) {
+        chosen(c).filter { val u = pauseUntil(c, it); u > 0 && u <= System.currentTimeMillis() }
+            .forEach { setPause(c, it, 0L) }
+    }
+
     fun setDistracting(c: Context, pkg: String, selected: Boolean) {
-        val set = distracting(c).toMutableSet()
+        val set = chosen(c).toMutableSet()
         if (selected) set.add(pkg) else set.remove(pkg)
-        sp(c).edit().putStringSet(KEY_APPS, set).commit()
+        sp(c).edit().putStringSet(KEY_APPS, set).remove(PAUSE_PREFIX + pkg).commit()
+        GrayMode.refresh(c)
         ShortcutHelper.refresh(c)
         FocusWidget.updateAll(c)
     }
