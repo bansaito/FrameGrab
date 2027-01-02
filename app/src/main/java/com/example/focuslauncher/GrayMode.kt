@@ -212,11 +212,11 @@ object GrayMode {
     const val REPEAT_MS = 10 * 60_000L
     private const val LATE_MS = 8_000L   // หมดเวลาแล้วแต่ยังไม่ทันพากลับโฮม ให้เทาค้างไว้ ไม่ให้สีแวบกลับมา
 
-    fun tailOn(c: Context) = sp(c).getBoolean("gray_tail_on", true)
+    fun tailOn(c: Context) = sp(c).getBoolean("gray_tail_on", false)
     fun setTailOn(c: Context, v: Boolean) { sp(c).edit().putBoolean("gray_tail_on", v).apply(); refresh(c) }
     fun tailSeconds(c: Context) = sp(c).getInt("gray_tail_sec", 60)
     fun setTailSeconds(c: Context, v: Int) { sp(c).edit().putInt("gray_tail_sec", v).apply(); refresh(c) }
-    fun repeatOn(c: Context) = sp(c).getBoolean("gray_repeat_on", true)
+    fun repeatOn(c: Context) = sp(c).getBoolean("gray_repeat_on", false)
     fun setRepeatOn(c: Context, v: Boolean) { sp(c).edit().putBoolean("gray_repeat_on", v).apply(); refresh(c) }
 
     /** เริ่มรอบ 5 นาที: ถ้ารอบก่อนเพิ่งหมดไม่เกิน 10 นาที ถือว่าเข้าซ้ำเร็ว */
