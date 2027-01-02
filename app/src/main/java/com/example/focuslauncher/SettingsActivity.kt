@@ -467,12 +467,20 @@ class SettingsActivity : Activity() {
             text = "เปิดโหมดจอเทา"; textSize = 16f
             isChecked = GrayMode.isOn(this@SettingsActivity)
             setOnCheckedChangeListener { _, on ->
+                GrayMode.setOn(this@SettingsActivity, on)
+                renderGrayCard()
+            }
+            setPadding(0, dp(4), 0, dp(4))
+        })
+        root.addView(Switch(this).apply {
+            text = "ป้ายแจ้งเตือนตอนจอเทา"; textSize = 15f
+            isChecked = GrayMode.notifOn(this@SettingsActivity)
+            setOnCheckedChangeListener { _, on ->
                 if (on && android.os.Build.VERSION.SDK_INT >= 33 &&
                     checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
                     requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7)
                 }
-                GrayMode.setOn(this@SettingsActivity, on)
-                renderGrayCard()
+                GrayMode.setNotifOn(this@SettingsActivity, on)
             }
             setPadding(0, dp(4), 0, dp(4))
         })
@@ -685,20 +693,25 @@ class SettingsActivity : Activity() {
                 text = "ยกเว้นรอบนี้ (ไม่บันทึก)"; textSize = 13f; setPadding(0, dp(8), 0, dp(2))
             })
             val ex = GrayMode.tempExceptions(this)
-            if (ex.isEmpty()) {
+            val grayApps = apps.filter { GrayMode.appOn(this, it.pkg) }
+            if (grayApps.isEmpty()) {
                 grayCard.addView(TextView(this).apply {
-                    text = "ยังไม่มี · กด \"คืนสีแอปนี้รอบนี้\" ที่การแจ้งเตือนระหว่างใช้แอป"; textSize = 12f
+                    text = "ยังไม่มีแอปที่ตั้งจอเทาไว้"; textSize = 12f
                 })
             }
-            ex.forEach { pkg ->
-                val name = apps.firstOrNull { it.pkg == pkg }?.label ?: pkg
+            grayApps.forEach { app ->
+                val excepted = app.pkg in ex
                 grayCard.addView(LinearLayout(this).apply {
                     gravity = Gravity.CENTER_VERTICAL
-                    addView(TextView(this@SettingsActivity).apply { text = name; textSize = 15f },
+                    addView(TextView(this@SettingsActivity).apply { text = app.label; textSize = 15f; maxLines = 1 },
                         LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
                     addView(Button(this@SettingsActivity).apply {
-                        text = "×"; textSize = 16f; minWidth = 0; minimumWidth = dp(44)
-                        setOnClickListener { GrayMode.removeTempException(this@SettingsActivity, pkg); renderGrayCard() }
+                        text = if (excepted) "กลับเป็นเทา" else "คืนสีรอบนี้"; textSize = 12f
+                        setOnClickListener {
+                            if (excepted) GrayMode.removeTempException(this@SettingsActivity, app.pkg)
+                            else GrayMode.addTempException(this@SettingsActivity, app.pkg)
+                            renderGrayCard()
+                        }
                     })
                 })
             }

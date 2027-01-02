@@ -39,6 +39,11 @@ object GrayMode {
     fun isOn(c: Context) = sp(c).getBoolean("gray_on", false)
     fun setOn(c: Context, v: Boolean) { sp(c).edit().putBoolean("gray_on", v).apply(); refresh(c) }
 
+    /** ป้ายแจ้งเตือนตอนจอเทา (ค่าเริ่มต้น: ปิด = ไม่มีป้าย) */
+    fun notifOn(c: Context) = sp(c).getBoolean("gray_notif", false)
+    fun setNotifOn(c: Context, v: Boolean) { sp(c).edit().putBoolean("gray_notif", v).apply(); notifKey = null; refresh(c) }
+    private var notifKey: String? = null   // ป้ายที่แสดงล่าสุด กันส่งซ้ำทุก 5 วินาที
+
     fun appOn(c: Context, pkg: String) = sp(c).getBoolean("gray_app_$pkg", false)
     fun setAppOn(c: Context, pkg: String, v: Boolean) { sp(c).edit().putBoolean("gray_app_$pkg", v).apply(); refresh(c) }
 
@@ -234,7 +239,9 @@ object GrayMode {
 
     private fun updateNotification(c: Context, pkg: String?, gray: Boolean) {
         val nm = c.getSystemService(NotificationManager::class.java) ?: return
-        if (!roundActive(c) || !hasPermission(c)) { nm.cancel(NOTIF_ID); return }
+        // แสดงเฉพาะตอนจอเทาจริง และเมื่อเปิดสวิตช์ป้ายไว้
+        if (!notifOn(c) || !gray || pkg == null) { nm.cancel(NOTIF_ID); notifKey = null; return }
+        if (notifKey == pkg) return
         if (Build.VERSION.SDK_INT >= 33 &&
             c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "จอเทาเฉพาะแอป", NotificationManager.IMPORTANCE_LOW))
@@ -249,14 +256,9 @@ object GrayMode {
             .setOnlyAlertOnce(true)
             .setContentIntent(PendingIntent.getActivity(c, 0, Intent(c, SettingsActivity::class.java),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
-        if (gray && pkg != null) {
-            val name = label(c, pkg)
-            b.setContentTitle("จอเทา: $name").setContentText("ถึง ${endText(c)} · คืนสีได้เฉพาะรอบนี้")
-            b.addAction(android.app.Notification.Action.Builder(null, "คืนสี $name รอบนี้", action(ACTION_EXCEPT, 1)).build())
-        } else {
-            b.setContentTitle("โหมดจอเทาทำงานอยู่").setContentText("แอปที่เลือกจะเป็นขาวดำถึง ${endText(c)}")
-        }
-        b.addAction(android.app.Notification.Action.Builder(null, "ปิดจอเทาเดี๋ยวนี้", action(ACTION_OFF_NOW, 2)).build())
+        b.setContentTitle("${label(c, pkg)} เป็นจอเทา")
+        b.addAction(android.app.Notification.Action.Builder(null, "คืนสีรอบนี้", action(ACTION_EXCEPT, 1)).build())
+        notifKey = pkg
         try { nm.notify(NOTIF_ID, b.build()) } catch (e: Exception) {}
     }
 }
