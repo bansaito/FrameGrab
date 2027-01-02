@@ -33,13 +33,13 @@ object FocusDialog {
         val c = activity
         fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), c.resources.displayMetrics).toInt()
 
-        val limitOn = FocusPrefs.limitActive(c, pkg)
-        val limit = FocusPrefs.limitPerDay(c, pkg)
-        val used = FocusPrefs.limitUsed(c, pkg)
-        val winOn = FocusPrefs.limitWinOn(c, pkg)
-        val limitWhen = if (winOn) "ช่วง ${FocusPrefs.limitRangeText(c, pkg)}" else "วันนี้"
-        val freeAt = if (winOn) GrayMode.fmt(FocusPrefs.limitEnd(c, pkg)) else "08:30"
-        val left = limit - used
+        val lim = FocusPrefs.limitNow(c, pkg) // null = ตอนนี้ไม่จำกัดครั้ง
+        val limitOn = lim != null
+        val limit = lim?.max ?: 0
+        val used = lim?.used ?: 0
+        val left = lim?.left ?: 0
+        val limitWhen = lim?.whenText ?: ""
+        val freeAt = lim?.freeAt ?: ""
         val outOfOpens = limitOn && left <= 0
         val needReason = FocusPrefs.reasonOn(c, pkg) && !outOfOpens
         var waitLeft = if (FocusPrefs.waitOn(c, pkg) && !outOfOpens) FocusPrefs.waitSeconds(c, pkg) else 0

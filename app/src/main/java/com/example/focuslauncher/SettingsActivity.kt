@@ -365,31 +365,94 @@ class SettingsActivity : Activity() {
         }
     }
 
-    /** เลือกว่าจำกัดครั้งทั้งวันหรือเฉพาะช่วง */
-    private fun limitRangeRow(pkg: String): LinearLayout {
-        val row = LinearLayout(this).apply { setPadding(0, 0, 0, dp(6)) }
+    /** ปุ่มเล็กแสดงค่าปัจจุบัน แตะเพื่อเลือกค่าใหม่ */
+    private fun valueChip(unit: String, title: String, choices: List<Int>, get: () -> Int, set: (Int) -> Unit) = TextView(this).apply {
+        fun paint() { text = "${get()} $unit ▾" }
+        paint()
+        textSize = 14f; gravity = Gravity.CENTER; setTextColor(0xFF3C3489.toInt())
+        background = roundBg(0xFFEEEDFE.toInt(), 18); setPadding(dp(12), 0, dp(12), 0)
+        setOnClickListener {
+            val all = (choices + get()).distinct().sorted()
+            android.app.AlertDialog.Builder(this@SettingsActivity).setTitle(title)
+                .setSingleChoiceItems(all.map { "$it $unit" }.toTypedArray(), all.indexOf(get())) { d, i ->
+                    set(all[i]); paint(); d.dismiss()
+                }.show()
+        }
+    }
+
+    private val COUNT_CHOICES = listOf(1, 2, 3, 5, 7, 10, 15, 20)
+
+    /** จำกัดครั้ง: ทั้งวัน หรือหลายช่วงเวลา แต่ละช่วงมีจำนวนครั้งของตัวเอง */
+    private fun limitBox(pkg: String): LinearLayout {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun paint() {
-            row.removeAllViews()
+            box.removeAllViews()
+            box.addView(Switch(this).apply {
+                text = "จำกัดจำนวนครั้ง"; textSize = 15f
+                isChecked = FocusPrefs.limitOn(this@SettingsActivity, pkg)
+                setOnCheckedChangeListener { _, v -> FocusPrefs.setLimitOn(this@SettingsActivity, pkg, v); post { paint() } }
+                setPadding(0, dp(8), 0, dp(8))
+            })
+            if (!FocusPrefs.limitOn(this, pkg)) return
             val win = FocusPrefs.limitWinOn(this, pkg)
-            fun chip(t: String, on: Boolean, click: () -> Unit) = row.addView(TextView(this).apply {
+            val chips = LinearLayout(this)
+            fun chip(t: String, on: Boolean, click: () -> Unit) = chips.addView(TextView(this).apply {
                 text = t; textSize = 13f; gravity = Gravity.CENTER
                 setTextColor(if (on) 0xFF3C3489.toInt() else 0xFF757575.toInt())
                 background = roundBg(if (on) 0xFFE3E0FB.toInt() else 0xFFF3F3F8.toInt(), 18)
                 contentDescription = t + if (on) " เลือกอยู่" else ""
                 setOnClickListener { click() }
-            }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { setMargins(dp(3), dp(2), dp(3), dp(2)) })
-            chip("ทั้งวัน", !win) { FocusPrefs.setLimitWinOn(this, pkg, false); paint() }
-            chip(if (win) FocusPrefs.limitRangeText(this, pkg) else "ตั้งช่วงเวลา", win) {
-                pickTime(FocusPrefs.limitStart(this, pkg), "เริ่มจำกัดตอน") { from ->
-                    pickTime(FocusPrefs.limitEnd(this, pkg), "ถึงเวลา") { to ->
-                        FocusPrefs.setLimitRange(this, pkg, from, to)
-                        FocusPrefs.setLimitWinOn(this, pkg, from != to); paint()
-                    }
+            }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { setMargins(dp(3), dp(2), dp(3), dp(4)) })
+            fun addSlot() = pickTime(20 * 60, "เริ่มจำกัดตอน") { from ->
+                pickTime(23 * 60, "ถึงเวลา") { to ->
+                    FocusPrefs.setLimitSlots(this, pkg, FocusPrefs.limitSlots(this, pkg) + FocusPrefs.LimitSlot(from, to, 3))
+                    FocusPrefs.setLimitWinOn(this, pkg, true); paint()
                 }
             }
+            chip("ทั้งวัน", !win) { FocusPrefs.setLimitWinOn(this, pkg, false); paint() }
+            chip("ตามช่วงเวลา", win) {
+                if (FocusPrefs.limitSlots(this, pkg).isEmpty()) addSlot()
+                else { FocusPrefs.setLimitWinOn(this, pkg, true); paint() }
+            }
+            box.addView(chips)
+            if (!win) {
+                box.addView(valueChip("ครั้ง/วัน", "จำกัดกี่ครั้งต่อวัน", COUNT_CHOICES,
+                    { FocusPrefs.limitPerDay(this, pkg) }, { FocusPrefs.setLimitPerDay(this, pkg, it) }),
+                    LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(38)).apply { setMargins(dp(3), dp(2), 0, dp(6)) })
+                return
+            }
+            val slots = FocusPrefs.limitSlots(this, pkg)
+            fun save(i: Int, sl: FocusPrefs.LimitSlot?) {
+                val l = slots.toMutableList(); if (sl == null) l.removeAt(i) else l[i] = sl
+                FocusPrefs.setLimitSlots(this, pkg, l)
+                if (l.isEmpty()) FocusPrefs.setLimitWinOn(this, pkg, false)
+                paint()
+            }
+            slots.forEachIndexed { i, sl ->
+                box.addView(LinearLayout(this).apply {
+                    gravity = Gravity.CENTER_VERTICAL; setPadding(dp(3), dp(2), 0, dp(2))
+                    addView(TextView(this@SettingsActivity).apply {
+                        text = sl.text; textSize = 15f; gravity = Gravity.CENTER_VERTICAL
+                        typeface = android.graphics.Typeface.DEFAULT_BOLD
+                        setOnClickListener {
+                            pickTime(sl.from, "เริ่มจำกัดตอน") { f -> pickTime(sl.to, "ถึงเวลา") { t -> save(i, sl.copy(from = f, to = t)) } }
+                        }
+                    }, LinearLayout.LayoutParams(0, dp(44), 1f))
+                    addView(valueChip("ครั้ง", "ช่วง ${sl.text} กี่ครั้ง", COUNT_CHOICES, { sl.max }, { save(i, sl.copy(max = it)) }),
+                        LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(38)))
+                    addView(TextView(this@SettingsActivity).apply {
+                        text = "✕"; textSize = 16f; gravity = Gravity.CENTER; contentDescription = "ลบช่วง ${sl.text}"
+                        setOnClickListener { save(i, null) }
+                    }, LinearLayout.LayoutParams(dp(44), dp(44)))
+                })
+            }
+            box.addView(TextView(this).apply {
+                text = "+ เพิ่มช่วงเวลา"; textSize = 14f; gravity = Gravity.CENTER; setTextColor(0xFF3F51B5.toInt())
+                setOnClickListener { addSlot() }
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)))
         }
         paint()
-        return row
+        return box
     }
 
     private fun formatDuration(ms: Long): String {
@@ -452,34 +515,6 @@ class SettingsActivity : Activity() {
     }
 
     /** แถว: สวิตช์ + ตัวเลือกจำนวน (เช่น รอ 10 วินาที / จำกัด 7 ครั้ง) */
-    private fun frictionRow(
-        title: String, unit: String, choices: List<Int>, on: Boolean, value: Int,
-        setOn: (Boolean) -> Unit, setValue: (Int) -> Unit,
-    ): LinearLayout {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(4), 0, dp(4))
-        }
-        val all = (choices + value).distinct().sorted()
-        val spinner = android.widget.Spinner(this).apply {
-            adapter = android.widget.ArrayAdapter(this@SettingsActivity,
-                android.R.layout.simple_spinner_dropdown_item, all.map { "$it $unit" })
-            setSelection(all.indexOf(value))
-            isEnabled = on
-            onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-                override fun onItemSelected(p: android.widget.AdapterView<*>?, v: android.view.View?, pos: Int, id: Long) = setValue(all[pos])
-                override fun onNothingSelected(p: android.widget.AdapterView<*>?) {}
-            }
-        }
-        val sw = Switch(this).apply {
-            text = title; textSize = 15f; isChecked = on
-            setOnCheckedChangeListener { _, v -> setOn(v); spinner.isEnabled = v }
-        }
-        row.addView(sw, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        row.addView(spinner)
-        return row
-    }
-
     /** หน้าต่างตั้งเงื่อนไขเฉพาะแอปนี้ (รอก่อนกด / จำกัดครั้ง / เลือกเหตุผล) */
     private fun showAppFriction(app: AppEntry) {
         val pkg = app.pkg
@@ -487,13 +522,23 @@ class SettingsActivity : Activity() {
         box.addView(TextView(this).apply {
             text = "ปิดทั้งหมด = แบบปกติ (กด \"ใช้แอป 5 นาที\" ได้ทันที)"; textSize = 12f; setPadding(0, 0, 0, dp(8))
         })
-        box.addView(frictionRow("รอก่อนกดใช้แอป", "วินาที", listOf(5, 10, 15, 20, 30),
-            FocusPrefs.waitOn(this, pkg), FocusPrefs.waitSeconds(this, pkg),
-            { FocusPrefs.setWaitOn(this, pkg, it) }, { FocusPrefs.setWaitSeconds(this, pkg, it) }))
-        box.addView(frictionRow("จำกัดจำนวนครั้ง", "ครั้ง", listOf(3, 5, 7, 10, 15, 20),
-            FocusPrefs.limitOn(this, pkg), FocusPrefs.limitPerDay(this, pkg),
-            { FocusPrefs.setLimitOn(this, pkg, it) }, { FocusPrefs.setLimitPerDay(this, pkg, it) }))
-        box.addView(limitRangeRow(pkg))
+        box.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            val value = valueChip("วินาที", "รอกี่วินาที", listOf(5, 10, 15, 20, 30),
+                { FocusPrefs.waitSeconds(this@SettingsActivity, pkg) }, { FocusPrefs.setWaitSeconds(this@SettingsActivity, pkg, it) })
+            value.visibility = if (FocusPrefs.waitOn(this@SettingsActivity, pkg)) View.VISIBLE else View.GONE
+            addView(TextView(this@SettingsActivity).apply { text = "รอก่อนใช้"; textSize = 15f; setTextColor(0xFF1B1B1F.toInt()) },
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(value, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(38)).apply { marginEnd = dp(8) })
+            addView(Switch(this@SettingsActivity).apply {
+                contentDescription = "รอก่อนใช้"
+                isChecked = FocusPrefs.waitOn(this@SettingsActivity, pkg)
+                setOnCheckedChangeListener { _, v ->
+                    FocusPrefs.setWaitOn(this@SettingsActivity, pkg, v); value.visibility = if (v) View.VISIBLE else View.GONE
+                }
+            })
+        })
+        box.addView(limitBox(pkg))
         box.addView(Switch(this).apply {
             text = "เลือกเหตุผลก่อนเปิด"; textSize = 15f
             isChecked = FocusPrefs.reasonOn(this@SettingsActivity, pkg)
@@ -512,7 +557,7 @@ class SettingsActivity : Activity() {
             textSize = 12f; setPadding(0, dp(6), 0, 0)
             text = "วันนี้กดใช้แล้ว $opens ครั้ง" +
                 (if (reasons.isNotEmpty()) "\nเหตุผล: " + reasons.entries.joinToString(" · ") { "${it.key} ${it.value}" } else "") +
-                "\nนับใหม่ทุกวันตอน 08:30 น."
+                "\nยอดวันนี้นับใหม่ตอน 08:30 น."
         })
         android.app.AlertDialog.Builder(this)
             .setTitle("เงื่อนไขของ ${app.label}")

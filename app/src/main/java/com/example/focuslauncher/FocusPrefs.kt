@@ -40,43 +40,62 @@ object FocusPrefs {
     fun limitPerDay(c: Context, pkg: String) = sp(c).getInt("limit_day_$pkg", 7)
     fun setLimitPerDay(c: Context, pkg: String, v: Int) { sp(c).edit().putInt("limit_day_$pkg", v).apply() }
 
-    // ช่วงเวลาที่จำกัดครั้ง (ปิด = ทั้งวัน)
-    fun limitWinOn(c: Context, pkg: String) =
-        sp(c).getBoolean("limit_win_$pkg", false) && limitStart(c, pkg) != limitEnd(c, pkg)
-    fun limitStart(c: Context, pkg: String) = sp(c).getInt("limit_from_$pkg", 8 * 60 + 30)
-    fun limitEnd(c: Context, pkg: String) = sp(c).getInt("limit_to_$pkg", 16 * 60)
+    // ---------- จำกัดครั้งตามช่วงเวลา (หลายช่วง แต่ละช่วงมีจำนวนครั้งของตัวเอง) ----------
+    /** เวลาเป็นนาทีนับจากเที่ยงคืน ข้ามเที่ยงคืนได้ · เริ่มเท่ากับสิ้นสุด = เต็ม 24 ชม. */
+    data class LimitSlot(val from: Int, val to: Int, val max: Int) {
+        val text get() = GrayMode.fmt(from) + "–" + GrayMode.fmt(to)
+
+        /** เวลาเริ่มของรอบที่กำลังอยู่ตอนนี้ (null = อยู่นอกช่วง) */
+        fun startedAt(): Long? {
+            val cal = java.util.Calendar.getInstance()
+            val m = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
+            if (from < to) { if (m < from || m >= to) return null }
+            else if (m < to) cal.add(java.util.Calendar.DAY_OF_MONTH, -1)
+            else if (m < from) return null
+            cal.set(java.util.Calendar.HOUR_OF_DAY, from / 60); cal.set(java.util.Calendar.MINUTE, from % 60)
+            cal.set(java.util.Calendar.SECOND, 0); cal.set(java.util.Calendar.MILLISECOND, 0)
+            return cal.timeInMillis
+        }
+    }
+
+    /** สถานะการจำกัดตอนนี้ ใช้แสดงในหน้าต่างก่อนเปิดแอป */
+    class LimitState(val max: Int, val used: Int, val whenText: String, val freeAt: String) { val left get() = max - used }
+
+    fun limitSlots(c: Context, pkg: String): List<LimitSlot> {
+        val raw = sp(c).getString("limit_slots_$pkg", null)
+        if (raw == null) { // ค่าจากเวอร์ชันก่อนที่มีได้ช่วงเดียว
+            if (!sp(c).contains("limit_from_$pkg")) return emptyList()
+            return listOf(LimitSlot(sp(c).getInt("limit_from_$pkg", 510), sp(c).getInt("limit_to_$pkg", 960), limitPerDay(c, pkg)))
+        }
+        return raw.split(",").mapNotNull { t ->
+            val n = t.split("-").mapNotNull { it.toIntOrNull() }
+            if (n.size == 3) LimitSlot(n[0], n[1], n[2]) else null
+        }
+    }
+    fun setLimitSlots(c: Context, pkg: String, list: List<LimitSlot>) {
+        sp(c).edit().putString("limit_slots_$pkg", list.sortedBy { it.from }.joinToString(",") { "${it.from}-${it.to}-${it.max}" }).apply()
+    }
+    fun limitWinOn(c: Context, pkg: String) = sp(c).getBoolean("limit_win_$pkg", false)
     fun setLimitWinOn(c: Context, pkg: String, v: Boolean) { sp(c).edit().putBoolean("limit_win_$pkg", v).apply() }
-    fun setLimitRange(c: Context, pkg: String, from: Int, to: Int) {
-        sp(c).edit().putInt("limit_from_$pkg", from).putInt("limit_to_$pkg", to).apply()
-    }
-    fun limitRangeText(c: Context, pkg: String) =
-        GrayMode.fmt(limitStart(c, pkg)) + "–" + GrayMode.fmt(limitEnd(c, pkg))
-
-    /** เวลาเริ่มของช่วงจำกัดที่กำลังอยู่ตอนนี้ (null = อยู่นอกช่วง) รองรับช่วงข้ามเที่ยงคืน */
-    private fun limitWindowStart(c: Context, pkg: String): Long? {
-        val from = limitStart(c, pkg); val to = limitEnd(c, pkg)
-        val cal = java.util.Calendar.getInstance()
-        val m = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
-        if (from < to) { if (m < from || m >= to) return null }
-        else if (m < to) cal.add(java.util.Calendar.DAY_OF_MONTH, -1)
-        else if (m < from) return null
-        cal.set(java.util.Calendar.HOUR_OF_DAY, from / 60); cal.set(java.util.Calendar.MINUTE, from % 60)
-        cal.set(java.util.Calendar.SECOND, 0); cal.set(java.util.Calendar.MILLISECOND, 0)
-        return cal.timeInMillis
-    }
-
-    /** ตอนนี้ต้องนับ/จำกัดครั้งไหม */
-    fun limitActive(c: Context, pkg: String) =
-        limitOn(c, pkg) && (!limitWinOn(c, pkg) || limitWindowStart(c, pkg) != null)
 
     private fun openTimes(c: Context, pkg: String): List<Long> =
         (sp(c).getString("open_times_$pkg", "") ?: "").split(",").mapNotNull { it.toLongOrNull() }
 
-    /** ใช้ไปแล้วกี่ครั้งในช่วงที่จำกัด (หรือทั้งวันถ้าไม่ได้ตั้งช่วง) */
-    fun limitUsed(c: Context, pkg: String): Int {
-        if (!limitWinOn(c, pkg)) return opensToday(c, pkg)
-        val start = limitWindowStart(c, pkg) ?: return 0
-        return openTimes(c, pkg).count { it >= start }
+    /** null = ตอนนี้ไม่จำกัด · ช่วงทับกันใช้ช่วงที่เหลือน้อยที่สุด */
+    fun limitNow(c: Context, pkg: String): LimitState? {
+        if (!limitOn(c, pkg)) return null
+        if (!limitWinOn(c, pkg)) return LimitState(limitPerDay(c, pkg), opensToday(c, pkg), "วันนี้", "08:30")
+        val times = openTimes(c, pkg)
+        return limitSlots(c, pkg).mapNotNull { sl ->
+            sl.startedAt()?.let { st -> LimitState(sl.max, times.count { it >= st }, "ช่วง ${sl.text} ", GrayMode.fmt(sl.to)) }
+        }.minByOrNull { it.left }
+    }
+
+    private fun limitSummary(c: Context, pkg: String): String? {
+        if (!limitOn(c, pkg)) return null
+        if (!limitWinOn(c, pkg)) return "${limitPerDay(c, pkg)} ครั้ง/วัน"
+        val l = limitSlots(c, pkg)
+        return when (l.size) { 0 -> null; 1 -> "${l[0].max} ครั้ง ${l[0].text}"; else -> "จำกัดครั้ง ${l.size} ช่วง" }
     }
 
     fun reasonOn(c: Context, pkg: String) = sp(c).getBoolean("reason_on_$pkg", false)
@@ -86,7 +105,7 @@ object FocusPrefs {
     /** สรุปเงื่อนไขของแอปนี้ เช่น "รอ 10 วิ · 7 ครั้ง/วัน · เหตุผล" (ว่าง = แบบปกติ) */
     fun frictionSummary(c: Context, pkg: String): String = listOfNotNull(
         if (waitOn(c, pkg)) "รอ ${waitSeconds(c, pkg)} วิ" else null,
-        if (limitOn(c, pkg)) (if (limitWinOn(c, pkg)) "${limitPerDay(c, pkg)} ครั้ง " + limitRangeText(c, pkg) else "${limitPerDay(c, pkg)} ครั้ง/วัน") else null,
+        limitSummary(c, pkg),
         if (reasonOn(c, pkg)) "เลือกเหตุผล" else null,
         if (GrayMode.appOn(c, pkg)) "จอเทา" else null,
     ).joinToString(" · ")
